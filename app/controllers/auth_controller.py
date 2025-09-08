@@ -9,7 +9,6 @@ from flask import current_app
 import os
 
 def register_controller():
-    # multipart/form-data: data + file
     name = request.form.get('name')
     username = request.form.get('username')
     password = request.form.get('password')
@@ -19,7 +18,6 @@ def register_controller():
     bio = request.form.get('bio')
     cv_file = request.files.get('cv_file')
 
-    # Validasi input
     if not all([name, username, password, confirm_password, generation, cv_file]):
         return jsonify({'error': 'Semua field dan file CV wajib diisi.'}), 400
     if Pelamar.query.filter_by(username=username).first() or User.query.filter_by(username=username).first():
@@ -30,12 +28,11 @@ def register_controller():
         return jsonify({'error': 'Password tidak cocok.'}), 400
     if len(password) < 6:
         return jsonify({'error': 'Password minimal 6 karakter.'}), 400
-    if cv_file.filename.split('.')[-1].lower() != 'pdf':
+    if not cv_file.filename.lower().endswith('.pdf'):
         return jsonify({'error': 'CV harus berupa file PDF.'}), 400
 
-    # Simpan file CV
     filename = secure_filename(f"{username}_cv.pdf")
-    cv_folder = os.path.join(current_app.root_path, '..', 'static', 'uploads', 'cv')
+    cv_folder = os.path.join(current_app.static_folder, 'uploads', 'cv')
     os.makedirs(cv_folder, exist_ok=True)
     cv_path = os.path.join(cv_folder, filename)
     cv_file.save(cv_path)
@@ -60,6 +57,7 @@ def register_controller():
         return jsonify({'error': f'Terjadi kesalahan: {e}'}), 500
 
 def login_controller():
+    # ... (kode fungsi ini tidak perlu diubah)
     data = request.get_json()
     if not data:
         return jsonify({'error': 'No input data provided'}), 400
@@ -70,20 +68,17 @@ def login_controller():
 
     super_username = current_app.config.get('SUPERADMIN_USERNAME')
     super_password = current_app.config.get('SUPERADMIN_PASSWORD')
-    super_email = current_app.config.get('SUPERADMIN_EMAIL')
-    super_name = current_app.config.get('SUPERADMIN_NAME')
-    super_generation = current_app.config.get('SUPERADMIN_GENERATION')
     if username == super_username and password == super_password:
         access_token = create_access_token(
-            identity='superuser',
+            identity='superadmin',
             additional_claims={'role': 'superuser'}
         )
         return jsonify({
             'access_token': access_token,
             'user_id': 'superadmin',
             'role': 'superuser',
-            'name': super_name,
-            'email': super_email
+            'name': current_app.config.get('SUPERADMIN_NAME'),
+            'email': current_app.config.get('SUPERADMIN_EMAIL')
         })
 
     user = User.query.filter_by(username=username).first()
@@ -95,8 +90,8 @@ def login_controller():
             'role': user.role
         })
     else:
-        return jsonify({'error': 'Login gagal.'}), 401
+        return jsonify({'error': 'Username atau password salah.'}), 401
 
 def logout_controller():
-    # Logout pada JWT cukup di client (hapus token), tidak perlu session.clear()
+    # ... (kode fungsi ini tidak perlu diubah)
     return jsonify({'message': 'Anda berhasil logout.'})
