@@ -1,32 +1,39 @@
 from flask import Flask
-from app.extensions import db, migrate, ma, jwt
 import os
-from config import Config
 from dotenv import load_dotenv
+from app.extensions import db, migrate, ma, jwt
 
 def create_app():
-    from app.routes.admin_routes import admin_bp
-    from app.routes.auth_rouotes import auth_bp
-    from app.models.user_model import User
-    from werkzeug.security import generate_password_hash
+    # Pindahkan import blueprint ke dalam fungsi untuk menghindari circular imports
+    from .routes.admin_routes import admin_bp
+    # PASTIKAN NAMA FILE DI FOLDER routes ADALAH 'auth_routes.py'
+    from .routes.auth_routes import auth_bp
+    from .routes.about_us_routes import about_us_bp
 
     load_dotenv()
-    app = Flask(__name__)
-    app.config.from_object(Config)
+    
+    app = Flask(__name__, instance_relative_config=True)
+
+    # Muat konfigurasi dari objek string
+    app.config.from_object('config.Config')
+    
+    # Inisialisasi ekstensi dengan aplikasi
     db.init_app(app)
     migrate.init_app(app, db)
     ma.init_app(app)
     jwt.init_app(app)
 
-    #APi routes
+    # Registrasi Blueprint untuk API
     app.register_blueprint(admin_bp, url_prefix='/api/admin')
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
+    app.register_blueprint(about_us_bp)
 
     # Pastikan direktori instance dan uploads ada
-    instance_path = os.path.join(app.root_path, '..', 'instance')
-    uploads_path = os.path.join(app.root_path, '..', 'static', 'uploads', 'avatars')
-    for path in [instance_path, uploads_path]:
-        if not os.path.exists(path):
-            os.makedirs(path)
+    with app.app_context():
+        uploads_path = os.path.join(app.static_folder, 'uploads', 'avatars')
+        cv_path = os.path.join(app.static_folder, 'uploads', 'cv')
+        for path in [app.instance_path, uploads_path, cv_path]:
+            if not os.path.exists(path):
+                os.makedirs(path)
 
     return app

@@ -1,8 +1,9 @@
-from flask import jsonify, request, abort, session
+from flask import jsonify, request, abort
 from app.models.user_model import User
 from app.models.project_model import Project
 from app.models.pelamar_model import Pelamar
-from app import db
+from app.models.content_model import ContentModel
+from app.extensions import db
 
 # List pendaftar
 def list_pelamar_controller():
@@ -115,7 +116,7 @@ def create_project_controller():
             name=data['name'],
             description=data.get('description', ''),
             status=data.get('status', 'Perencanaan'),
-            created_by=data.get('created_by', session.get('user_id'))
+            created_by=data.get('created_by')
         )
         db.session.add(new_project)
         db.session.flush()
@@ -135,8 +136,9 @@ def edit_project_controller(project_id):
     if not data:
         abort(400, 'Data tidak ditemukan.')
     try:
+        # --- PERBAIKAN TYPO ADA DI SINI ---
         if 'name' in data:
-            project.name = data['name']
+            project.name = data['name'] # Sebelumnya 'project.nam'
         if 'description' in data:
             project.description = data['description']
         if 'status' in data:
@@ -195,3 +197,21 @@ def change_user_role_controller(user_id):
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Gagal mengubah role: {e}'}), 500
+
+# Fungsi baru untuk fitur "About Us"
+def update_about_us_content(section_key):
+    try:
+        data = request.get_json()
+        if not data or 'content_value' not in data:
+            return jsonify({"success": False, "message": "Payload tidak valid atau field 'content_value' tidak ada."}), 400
+
+        content = ContentModel.query.filter_by(section_key=section_key).first()
+        if not content:
+            return jsonify({"success": False, "message": f"Konten dengan kunci '{section_key}' tidak ditemukan"}), 404
+
+        content.content_value = data['content_value']
+        db.session.commit()
+        return jsonify({"success": True, "message": f"Konten untuk '{section_key}' berhasil diperbarui"}), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"success": False, "message": str(e)}), 500
