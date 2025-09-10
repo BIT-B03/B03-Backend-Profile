@@ -2,16 +2,20 @@ from flask import Blueprint
 from app.utils.auth import jwt_required_custom, role_required
 from app.controllers.admin_controller import (
     admin_dashboard_controller,
-    manage_projects_controller,
-    create_project_controller,
-    edit_project_controller,
-    delete_project_controller,
     manage_members_controller,
     change_user_role_controller,
     list_pelamar_controller,
     confirm_pelamar_controller,
     reject_pelamar_controller,
     update_about_us_content
+)
+
+from app.controllers.project_controller import (
+    manage_projects_controller,
+    create_project_controller,
+    edit_project_controller,
+    delete_project_controller,
+    get_project_by_id_controller,
 )
 
 admin_bp = Blueprint('admin', __name__)
@@ -46,10 +50,12 @@ def admin_dashboard():
 
 # Projects
 @admin_bp.route('/projects', methods=['GET'])
-@jwt_required_custom
-@role_required('admin', 'superuser')
 def manage_projects():
     return manage_projects_controller()
+
+@admin_bp.route('/projects/<int:project_id>', methods=['GET'])
+def manage_projects_byID(project_id):
+    return get_project_by_id_controller(project_id)
 
 @admin_bp.route('/projects', methods=['POST'])
 @jwt_required_custom
