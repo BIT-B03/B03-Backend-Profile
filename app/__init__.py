@@ -4,11 +4,8 @@ from dotenv import load_dotenv
 from app.extensions import db, migrate, ma, jwt
 
 def create_app():
-    # Pindahkan import blueprint ke dalam fungsi untuk menghindari circular imports
     from .routes.admin_routes import admin_bp
-    # PASTIKAN NAMA FILE DI FOLDER routes ADALAH 'auth_routes.py'
     from .routes.auth_routes import auth_bp
-    from .routes.about_us_routes import about_us_bp
 
     load_dotenv()
     
@@ -26,7 +23,6 @@ def create_app():
     # Registrasi Blueprint untuk API
     app.register_blueprint(admin_bp, url_prefix='/api/admin')
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
-    app.register_blueprint(about_us_bp)
 
     # Pastikan direktori instance dan uploads ada
     with app.app_context():

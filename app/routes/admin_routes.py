@@ -1,13 +1,11 @@
 from flask import Blueprint
 from app.utils.auth import jwt_required_custom, role_required
 from app.controllers.admin_controller import (
-    admin_dashboard_controller,
     manage_members_controller,
     change_user_role_controller,
     list_pelamar_controller,
     confirm_pelamar_controller,
-    reject_pelamar_controller,
-    update_about_us_content
+    reject_pelamar_controller
 )
 
 from app.controllers.project_controller import (
@@ -41,19 +39,16 @@ def confirm_applicant(id_pelamar):
 def reject_applicant(id_pelamar):
     return reject_pelamar_controller(id_pelamar)
 
-# Dashboard
-@admin_bp.route('/dashboard', methods=['GET'])
-@jwt_required_custom
-@role_required('admin', 'superuser')
-def admin_dashboard():
-    return admin_dashboard_controller()
-
 # Projects
 @admin_bp.route('/projects', methods=['GET'])
+@jwt_required_custom
+@role_required('admin', 'superuser')
 def manage_projects():
     return manage_projects_controller()
 
 @admin_bp.route('/projects/<int:project_id>', methods=['GET'])
+@jwt_required_custom
+@role_required('admin', 'superuser')
 def manage_projects_byID(project_id):
     return get_project_by_id_controller(project_id)
 
@@ -87,10 +82,3 @@ def manage_members():
 @role_required('superuser', 'admin')
 def change_user_role(user_id):
     return change_user_role_controller(user_id)
-
-# Route baru untuk update konten dinamis (About Us, Visi, Misi)
-@admin_bp.route('/content/<string:section_key>', methods=['PUT'])
-@jwt_required_custom
-@role_required('admin', 'superuser')
-def update_content_route(section_key):
-    return update_about_us_content(section_key)
