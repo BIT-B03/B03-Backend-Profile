@@ -1,4 +1,5 @@
 from app.extensions import db
+from sqlalchemy.orm import relationship
 
 class Sosmed(db.Model):
     __tablename__ = 'sosmed'
@@ -9,6 +10,8 @@ class Sosmed(db.Model):
     instagram = db.Column(db.Text)
     facebook = db.Column(db.Text)
     youtube = db.Column(db.Text)
+
+    user = relationship("User", back_populates="sosmed")
 
     def __repr__(self):
         return f'<Sosmed {self.user_id}>'

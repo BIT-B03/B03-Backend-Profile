@@ -1,12 +1,6 @@
 from app.extensions import db
 from datetime import datetime
 from sqlalchemy.orm import relationship
-from sqlalchemy import Enum
-
-class UserRoleEnum(db.Enum):
-    ADMIN = "admin"
-    MEMBER = "member"
-    SUPERADMIN = "superadmin"
 
 class User(db.Model):
     __tablename__ = 'users'
@@ -22,9 +16,7 @@ class User(db.Model):
     avatar_url = db.Column(db.String(255))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-    # projects_created = relationship('Project', backref='creator', lazy=True, foreign_keys='Project.created_by')
-    # sosmed = relationship('Sosmed', backref='user', lazy=True)
-    # contributors = relationship('Contributor', backref='user', lazy=True)
+    sosmed = relationship("Sosmed", back_populates="user", uselist=False)
 
     def __repr__(self):
         return f'<User {self.username}>'
