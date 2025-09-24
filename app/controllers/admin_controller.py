@@ -1,4 +1,5 @@
 from flask import jsonify, request, abort
+from sqlalchemy.exc import IntegrityError
 from app.models.user_model import User
 from app.models.project_model import Project
 from app.models.pelamar_model import Pelamar
@@ -41,13 +42,15 @@ def confirm_pelamar_controller(id_pelamar):
         generation=pelamar.generation,
         bio=pelamar.bio,
         email=pelamar.email,
-        role='member',
     )
     db.session.add(user)
     pelamar.status = 'accepted'
     try:
         db.session.commit()
         return jsonify({'message': 'Pendaftar berhasil diterima.'}), 200
+    except IntegrityError as ie:
+        db.session.rollback()
+        return jsonify({'error': 'Username atau email sudah digunakan.', 'detail': str(ie.orig)}), 409
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Terjadi kesalahan: {e}'}), 500
