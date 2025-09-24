@@ -11,8 +11,8 @@ class User(db.Model):
     generation = db.Column(db.String(50), nullable=False)
     bio = db.Column(db.Text)
     email = db.Column(db.String(120), unique=True, nullable=False)
-    role = db.Column(db.Enum('admin', 'member', 'superadmin', name='user_role_enum'), nullable=False)
-    position = db.Column(db.String(15))
+    role = db.Column(db.Enum('admin', 'user', 'superadmin', name='user_role_enum'),nullable=False,default='user',server_default='user')
+    position = db.Column(db.Enum('Mentor', 'Coordinator', 'Co-coordinator', 'Members', name='position_enum'),nullable=True, default='Members', server_default='Members')
     avatar_url = db.Column(db.String(255))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
