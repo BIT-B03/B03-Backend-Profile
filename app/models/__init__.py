@@ -2,5 +2,6 @@ from .user_model import User
 from .pelamar_model import Pelamar
 from .project_model import Project
 from .contributors_model import Contributor
+from .sosmed_model import Sosmed
 
-__all__ = ["User", "Pelamar", "Project", "Contributor"]
+__all__ = ["User", "Pelamar", "Project", "Contributor", "Sosmed"]
