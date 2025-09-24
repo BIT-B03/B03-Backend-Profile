@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from app.extensions import db, migrate, ma, jwt
 
 def create_app():
+    from .routes.guest_routes import guest_bp
     from .routes.admin_routes import admin_bp
     from .routes.auth_routes import auth_bp
 
@@ -21,6 +22,7 @@ def create_app():
     jwt.init_app(app)
 
     # Registrasi Blueprint untuk API
+    app.register_blueprint(guest_bp, url_prefix='/api/guest')
     app.register_blueprint(admin_bp, url_prefix='/api/admin')
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
 
