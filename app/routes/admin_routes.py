@@ -18,6 +18,13 @@ from app.controllers.project_controller import (
     get_project_by_id_controller,
 )
 
+from app.controllers.kick_controller import (
+    create_kick_request_controller,
+    approve_kick_request_controller,
+    list_kick_requests_controller
+)
+
+
 admin_bp = Blueprint('admin', __name__)
 
 # List pendaftar
@@ -94,3 +101,22 @@ def change_user_role(user_id):
 @role_required('admin', 'superuser')
 def update_content_route(section_key):
     return update_about_us_content(section_key)
+
+# Kick Requests
+@admin_bp.route('/kick/request', methods=['POST'])
+@jwt_required_custom
+@role_required('pembimbing', 'koordinator')
+def create_kick_request():
+    return create_kick_request_controller()
+
+@admin_bp.route('/kick/approve/<int:request_id>', methods=['PUT'])
+@jwt_required_custom
+@role_required('pembimbing', 'koordinator')
+def approve_kick_request(request_id):
+    return approve_kick_request_controller(request_id)
+
+@admin_bp.route('/kick/requests', methods=['GET'])
+@jwt_required_custom
+@role_required('admin', 'superuser', 'pembimbing', 'koordinator')
+def list_kick_requests():
+    return list_kick_requests_controller()

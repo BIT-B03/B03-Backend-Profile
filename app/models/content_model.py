@@ -10,7 +10,7 @@ class ContentModel(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     
-    # Kunci unik untuk setiap konten, contoh: 'about_us_desc', 'vision_desc'
+    # ...existing code...
     section_key = db.Column(db.String(100), unique=True, nullable=False)
     
     # Nilai atau teks dari konten itu sendiri, disesuaikan menjadi 'content_value'

@@ -8,7 +8,7 @@ def create_app():
     from .routes.admin_routes import admin_bp
     # PASTIKAN NAMA FILE DI FOLDER routes ADALAH 'auth_routes.py'
     from .routes.auth_routes import auth_bp
-    from .routes.about_us_routes import about_us_bp
+   
 
     load_dotenv()
     
@@ -23,10 +23,10 @@ def create_app():
     ma.init_app(app)
     jwt.init_app(app)
 
-    # Registrasi Blueprint untuk API
+    #Registrasi Blueprint untuk API
     app.register_blueprint(admin_bp, url_prefix='/api/admin')
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
-    app.register_blueprint(about_us_bp)
+    
 
     # Pastikan direktori instance dan uploads ada
     with app.app_context():
