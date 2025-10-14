@@ -4,6 +4,8 @@ from app.models.user_model import User
 from app.models.project_model import Project
 from app.models.pelamar_model import Pelamar
 from app.extensions import db
+from sqlalchemy.orm import joinedload
+from app.utils.auth import role_required
 
 # List pendaftar
 def list_pelamar_controller():
@@ -97,3 +99,33 @@ def change_user_role_controller(user_id):
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Gagal mengubah role: {e}'}), 500
+
+# [READ] User by ID (Admin Only)
+@role_required("admin", "superadmin")
+def get_user_by_id_admin_controller(user_id):
+    try:
+        if request.method != 'GET':
+            return jsonify({"message": "Method Not Allowed"}), 405
+
+        user = User.query.options(joinedload(User.sosmed)).get(user_id)
+        if not user:
+            return jsonify({"message": f"User dengan ID {user_id} tidak ditemukan"}), 404
+
+        return jsonify({
+            "message": "Data user berhasil diambil",
+            "data": {
+                'id': user.id,
+                'name': user.name,
+                'username': user.username,
+                'email': user.email,
+                'generation': user.generation,
+                'bio': user.bio,
+                'role': user.role,
+                'position': user.position,
+                'avatar_url': user.avatar_url,
+                'created_at': user.created_at.isoformat() if user.created_at else None,
+            }
+        }), 200
+
+    except Exception as e:
+        return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
