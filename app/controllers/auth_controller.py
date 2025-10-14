@@ -70,12 +70,12 @@ def login_controller():
     super_password = current_app.config.get('SUPERADMIN_PASSWORD')
     if username == super_username and password == super_password:
         access_token = create_access_token(
-            identity='superadmin',
+            identity='Superuser',
             additional_claims={'role': 'superuser'}
         )
         return jsonify({
             'access_token': access_token,
-            'user_id': 'superadmin',
+            'user_id': 'superuser',
             'role': 'superuser',
             'name': current_app.config.get('SUPERADMIN_NAME'),
             'email': current_app.config.get('SUPERADMIN_EMAIL')
