@@ -14,26 +14,40 @@ def create_kick_request_controller():
 
     current_user = get_jwt_identity()
 
-    new_request = KickRequest(
+    # Cek apakah sudah ada request serupa yang masih pending
+    existing_request = KickRequest.query.filter_by(
         project_id=project_id,
         user_id=user_id,
-        requested_by=current_user["id"],
         status="pending"
-    )
-    db.session.add(new_request)
-    db.session.commit()
+    ).first()
+    if existing_request:
+        return jsonify({"error": "Kick request for this member already exists"}), 400
 
-    return jsonify({
-        "message": "Kick request created",
-        "request_id": new_request.id,
-        "status": new_request.status
-    }), 201
+    try:
+        new_request = KickRequest(
+            project_id=project_id,
+            user_id=user_id,
+            requested_by=current_user["id"],
+            status="pending"
+        )
+        db.session.add(new_request)
+        db.session.commit()
+
+        return jsonify({
+            "message": "Kick request created successfully",
+            "request_id": new_request.id,
+            "status": new_request.status
+        }), 201
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 500
 
 
 # ---------------------- APPROVE KICK REQUEST ----------------------
 def approve_kick_request_controller(request_id):
     current_user = get_jwt_identity()
-    role = current_user["role"]  # role user diambil dari JWT
+    role = current_user.get("role", "")
 
     kick_request = KickRequest.query.get_or_404(request_id)
 
@@ -42,9 +56,9 @@ def approve_kick_request_controller(request_id):
     elif role == "koordinator":
         kick_request.koordinator_approved = True
     else:
-        return jsonify({"error": "Unauthorized, only pembimbing or koordinator can approve"}), 403
+        return jsonify({"error": "Unauthorized. Only pembimbing or koordinator can approve."}), 403
 
-    # Jika keduanya approve, ubah status jadi approved
+    # Jika keduanya sudah approve, ubah status jadi approved
     if kick_request.pembimbing_approved and kick_request.koordinator_approved:
         kick_request.status = "approved"
         # TODO: logika hapus member dari project bisa ditambahkan di sini
@@ -52,7 +66,7 @@ def approve_kick_request_controller(request_id):
     db.session.commit()
 
     return jsonify({
-        "message": "Approval updated",
+        "message": "Approval updated successfully",
         "request_id": kick_request.id,
         "status": kick_request.status,
         "pembimbing_approved": kick_request.pembimbing_approved,
@@ -62,7 +76,7 @@ def approve_kick_request_controller(request_id):
 
 # ---------------------- LIST ALL KICK REQUEST ----------------------
 def list_kick_requests_controller():
-    requests = KickRequest.query.all()
+    requests = KickRequest.query.order_by(KickRequest.created_at.desc()).all()
     result = [
         {
             "id": r.id,
@@ -76,4 +90,7 @@ def list_kick_requests_controller():
         }
         for r in requests
     ]
-    return jsonify(result), 200
+    return jsonify({
+        "count": len(result),
+        "requests": result
+    }), 200
