@@ -3,6 +3,7 @@ from flask_jwt_extended import get_jwt_identity
 from app.models.user_model import User
 from sqlalchemy.orm import joinedload
 from app.utils.auth import jwt_required_custom
+from app.extensions import db
 
 
 # [READ] All Users
