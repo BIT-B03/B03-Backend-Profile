@@ -4,11 +4,10 @@ from dotenv import load_dotenv
 from app.extensions import db, migrate, ma, jwt
 
 def create_app():
-    # Pindahkan import blueprint ke dalam fungsi untuk menghindari circular imports
+    # Import semua blueprint yang diperlukan
+    from .routes.guest_routes import guest_bp
     from .routes.admin_routes import admin_bp
-    # PASTIKAN NAMA FILE DI FOLDER routes ADALAH 'auth_routes.py'
     from .routes.auth_routes import auth_bp
-   
 
     load_dotenv()
     
@@ -23,15 +22,16 @@ def create_app():
     ma.init_app(app)
     jwt.init_app(app)
 
-    #Registrasi Blueprint untuk API
+    # Registrasi semua Blueprint untuk API (ini bagian yang digabungkan)
+    app.register_blueprint(guest_bp, url_prefix='/api/guest')
     app.register_blueprint(admin_bp, url_prefix='/api/admin')
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
-    
 
     # Pastikan direktori instance dan uploads ada
     with app.app_context():
         uploads_path = os.path.join(app.static_folder, 'uploads', 'avatars')
         cv_path = os.path.join(app.static_folder, 'uploads', 'cv')
+        # Note: 'app.instance_path' ditambahkan untuk kelengkapan
         for path in [app.instance_path, uploads_path, cv_path]:
             if not os.path.exists(path):
                 os.makedirs(path)

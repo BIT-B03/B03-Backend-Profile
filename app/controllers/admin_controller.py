@@ -1,8 +1,8 @@
 from flask import jsonify, request, abort
+from sqlalchemy.exc import IntegrityError
 from app.models.user_model import User
 from app.models.project_model import Project
 from app.models.pelamar_model import Pelamar
-from app.models.content_model import ContentModel
 from app.extensions import db
 
 # List pendaftar
@@ -30,6 +30,7 @@ def list_pelamar_controller():
         } for a in pelamar
     ])
 
+# Konfirmasi pendaftar
 def confirm_pelamar_controller(id_pelamar):
     pelamar = Pelamar.query.get_or_404(id_pelamar)
     if pelamar.status == 'accepted':
@@ -41,13 +42,15 @@ def confirm_pelamar_controller(id_pelamar):
         generation=pelamar.generation,
         bio=pelamar.bio,
         email=pelamar.email,
-        role='member',
     )
     db.session.add(user)
     pelamar.status = 'accepted'
     try:
         db.session.commit()
         return jsonify({'message': 'Pendaftar berhasil diterima.'}), 200
+    except IntegrityError as ie:
+        db.session.rollback()
+        return jsonify({'error': 'Username atau email sudah digunakan.', 'detail': str(ie.orig)}), 409
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Terjadi kesalahan: {e}'}), 500
@@ -61,37 +64,6 @@ def reject_pelamar_controller(id_pelamar):
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Gagal reject: {e}'}), 500
-    
-#dashboard admin
-def admin_dashboard_controller():
-    total_members = User.query.filter(User.role != 'superadmin').count()
-    total_projects = Project.query.count()
-    ongoing_projects = Project.query.filter_by(status='Sedang Berjalan').count()
-    completed_projects = Project.query.filter_by(status='Selesai').count()
-    recent_projects = Project.query.order_by(Project.created_at.desc()).limit(5).all()
-    recent_members = User.query.filter(User.role != 'superadmin').order_by(User.id.desc()).limit(5).all()
-    return jsonify({
-        'total_members': total_members,
-        'total_projects': total_projects,
-        'ongoing_projects': ongoing_projects,
-        'completed_projects': completed_projects,
-        'recent_projects': [
-            {
-                'id': p.id,
-                'name': p.name,
-                'status': p.status,
-                'created_at': p.created_at.isoformat() if p.created_at else None
-            } for p in recent_projects
-        ],
-        'recent_members': [
-            {
-                'id': m.id,
-                'name': m.name,
-                'username': m.username,
-                'role': m.role
-            } for m in recent_members
-        ]
-    })
 
 def manage_members_controller():
     members = User.query.filter(User.role != 'superadmin').order_by(User.generation, User.name).all()
@@ -125,21 +97,3 @@ def change_user_role_controller(user_id):
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Gagal mengubah role: {e}'}), 500
-
-# Fungsi baru untuk fitur "About Us"
-def update_about_us_content(section_key):
-    try:
-        data = request.get_json()
-        if not data or 'content_value' not in data:
-            return jsonify({"success": False, "message": "Payload tidak valid atau field 'content_value' tidak ada."}), 400
-
-        content = ContentModel.query.filter_by(section_key=section_key).first()
-        if not content:
-            return jsonify({"success": False, "message": f"Konten dengan kunci '{section_key}' tidak ditemukan"}), 404
-
-        content.content_value = data['content_value']
-        db.session.commit()
-        return jsonify({"success": True, "message": f"Konten untuk '{section_key}' berhasil diperbarui"}), 200
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({"success": False, "message": str(e)}), 500
