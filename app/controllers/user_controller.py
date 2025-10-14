@@ -1,6 +1,5 @@
 from flask import jsonify, request
 from app.models.user_model import User
-from app.extensions import db
 from sqlalchemy.orm import joinedload
 
 # [READ] All Users

@@ -88,8 +88,8 @@ def change_user_role_controller(user_id):
     user = User.query.filter_by(id=user_id).first()
     if not user:
         return jsonify({'error': 'User tidak ditemukan.'}), 404
-    if user.role == 'superadmin':
-        return jsonify({'error': 'Tidak dapat mengubah role superadmin.'}), 403
+    if user.role == 'superuser':
+        return jsonify({'error': 'Tidak dapat mengubah role superuser.'}), 403
     user.role = new_role
     try:
         db.session.commit()
