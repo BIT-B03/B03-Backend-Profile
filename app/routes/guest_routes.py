@@ -2,7 +2,7 @@ from flask import Blueprint
 
 from app.controllers.user_controller import (
     get_all_users_controller,
-    get_user_by_id_controller,
+    get_user_detail_controller,
 )
 
 from app.controllers.project_controller import (
@@ -26,6 +26,6 @@ def manage_projects_byID(project_id):
 def manage_users():
     return get_all_users_controller()
 
-@guest_bp.route('/users/<int:project_id>', methods=['GET'])
-def manage_users_byID(project_id):
-    return get_user_by_id_controller(project_id)
+@guest_bp.route('/users/<int:user_id>', methods=['GET'])
+def manage_users_byID(user_id):
+    return get_user_detail_controller(user_id)

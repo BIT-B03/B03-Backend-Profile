@@ -4,6 +4,12 @@ from app.models.user_model import User
 from sqlalchemy.orm import joinedload
 from app.utils.auth import jwt_required_custom
 from app.extensions import db
+from app.schemas.user_schema import UserListSchema, UserDetailSchema, UserDetailPublicSchema
+
+# Inisialisasi schema
+user_list_schema = UserListSchema(many=True)
+user_detail_schema = UserDetailSchema()
+user_detail_public_schema = UserDetailPublicSchema()
 
 
 # [READ] All Users
@@ -12,7 +18,7 @@ def get_all_users_controller():
         if request.method != 'GET':
             return jsonify({"message": "Method Not Allowed"}), 405
 
-        users = User.query.options(joinedload(User.sosmed)).order_by(User.id.desc()).all()
+        users = User.query.order_by(User.id.desc()).all()
 
         if not users:
             return jsonify({"message": "Tidak ada data user yang ditemukan"}), 404
@@ -20,27 +26,7 @@ def get_all_users_controller():
         return jsonify({
             "message": "Data user berhasil diambil",
             "count": len(users),
-            "data": [
-                {
-                    'id': u.id,
-                    'name': u.name,
-                    'username': u.username,
-                    'email': u.email,
-                    'generation': u.generation,
-                    'bio': u.bio,
-                    'role': u.role,
-                    'position': u.position,
-                    'avatar_url': u.avatar_url,
-                    'created_at': u.created_at.isoformat() if u.created_at else None,
-                    'sosmed': {
-                        'github': u.sosmed.github if u.sosmed else None,
-                        'linkedin': u.sosmed.linkedin if u.sosmed else None,
-                        'instagram': u.sosmed.instagram if u.sosmed else None,
-                        'facebook': u.sosmed.facebook if u.sosmed else None,
-                        'youtube': u.sosmed.youtube if u.sosmed else None,
-                    }
-                } for u in users
-            ]
+            "data": user_list_schema.dump(users)
         }), 200
 
     except Exception as e:
@@ -48,7 +34,7 @@ def get_all_users_controller():
 
 
 # [READ] User by ID
-def get_user_by_id_controller(user_id):
+def get_user_detail_controller(user_id):
     try:
         if request.method != 'GET':
             return jsonify({"message": "Method Not Allowed"}), 405
@@ -58,27 +44,13 @@ def get_user_by_id_controller(user_id):
         if not user:
             return jsonify({"message": f"User dengan ID {user_id} tidak ditemukan"}), 404
 
+        if hasattr(user, 'deskripsi') and not hasattr(user, 'description'):
+            setattr(user, 'description', user.deskripsi)
+
+        # Gunakan schema public (tanpa role) untuk pengunjung
         return jsonify({
             "message": "Data user berhasil diambil",
-            "data": {
-                'id': user.id,
-                'name': user.name,
-                'username': user.username,
-                'email': user.email,
-                'generation': user.generation,
-                'bio': user.bio,
-                'role': user.role,
-                'position': user.position,
-                'avatar_url': user.avatar_url,
-                'created_at': user.created_at.isoformat() if user.created_at else None,
-                'sosmed': {
-                    'github': user.sosmed.github if user.sosmed else None,
-                    'linkedin': user.sosmed.linkedin if user.sosmed else None,
-                    'instagram': user.sosmed.instagram if user.sosmed else None,
-                    'facebook': user.sosmed.facebook if user.sosmed else None,
-                    'youtube': user.sosmed.youtube if user.sosmed else None,
-                }
-            }
+            "data": user_detail_public_schema.dump(user)
         }), 200
 
     except Exception as e:
@@ -98,27 +70,12 @@ def get_my_profile_controller():
         if not user:
             return jsonify({"message": "User tidak ditemukan"}), 404
 
+        if hasattr(user, 'deskripsi') and not hasattr(user, 'description'):
+            setattr(user, 'description', user.deskripsi)
+
         return jsonify({
             "message": "Data profil berhasil diambil",
-            "data": {
-                'id': user.id,
-                'name': user.name,
-                'username': user.username,
-                'email': user.email,
-                'generation': user.generation,
-                'bio': user.bio,
-                'role': user.role,
-                'position': user.position,
-                'avatar_url': user.avatar_url,
-                'created_at': user.created_at.isoformat() if user.created_at else None,
-                'sosmed': {
-                    'github': user.sosmed.github if user.sosmed else None,
-                    'linkedin': user.sosmed.linkedin if user.sosmed else None,
-                    'instagram': user.sosmed.instagram if user.sosmed else None,
-                    'facebook': user.sosmed.facebook if user.sosmed else None,
-                    'youtube': user.sosmed.youtube if user.sosmed else None,
-                }
-            }
+            "data": user_detail_schema.dump(user)
         }), 200
     except Exception as e:
         return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
@@ -140,7 +97,7 @@ def update_my_profile_controller():
         data = request.get_json()
 
         # Update hanya field yang dikirim user
-        for field in ["name", "username", "email", "generation", "bio", "position", "avatar_url"]:
+        for field in ["name", "username", "email", "generation", "bio", "description", "position", "avatar_url"]:
             if field in data:
                 setattr(user, field, data[field])
 
