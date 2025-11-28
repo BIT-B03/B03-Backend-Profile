@@ -3,5 +3,6 @@ from .pelamar_model import Pelamar
 from .project_model import Project
 from .contributors_model import Contributor
 from .sosmed_model import Sosmed
+from .kick_request_model import KickRequest  
 
-__all__ = ["User", "Pelamar", "Project", "Contributor", "Sosmed"]
+__all__ = ["User", "Pelamar", "Project", "Contributor", "Sosmed", "KickRequest"]
