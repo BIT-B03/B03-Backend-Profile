@@ -19,7 +19,7 @@ class ProjectListSchema(ma.Schema):
     title = fields.String()
     status = fields.String()
     short_description = fields.String(allow_none=True)
-    preview = fields.Nested(ProjectPreviewSchema, many=True)
+    thumbnail = fields.String()
     contributors = fields.Method('get_contributors_list')
 
     # Menampilkan id dan avatar_url

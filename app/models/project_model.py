@@ -11,6 +11,7 @@ class Project(db.Model):
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     short_description = db.Column(db.Text, nullable=True)
+    thumbnail = db.Column(db.String(255), default=False)
     
     preview = relationship(
         'ProjectPreview',

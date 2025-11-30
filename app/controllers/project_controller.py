@@ -34,6 +34,7 @@ def create_project_controller():
             title=data['title'],
             description=data.get('description', ''),
             short_description=data.get('short_description'),
+            thumbnail=data.get('thumbnail'),
             status=data.get('status', 'on_progress'),
             created_by=data['created_by']
         )
@@ -149,6 +150,8 @@ def edit_project_controller(project_id):
             project.description = data['description']
         if 'short_description' in data:
             project.short_description = data['short_description']
+        if 'thumbnail' in data:
+            project.thumbnail = data['thumbnail']
         
         if 'previews' in data:
             return jsonify({"message": "Field 'previews' is not accepted. Use 'preview' (string or list) instead."}), 400
