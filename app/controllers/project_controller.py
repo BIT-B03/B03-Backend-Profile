@@ -4,6 +4,8 @@ from app.models.user_model import User
 from app.models.contributors_model import Contributor
 from app.extensions import db
 from sqlalchemy.orm import joinedload
+from app.schemas.project_schema import ProjectListSchema, ProjectDetailSchema
+from app.models.project_preview_model import ProjectPreview
 
 
 # [CREATE] New Project
@@ -32,13 +34,13 @@ def create_project_controller():
             title=data['title'],
             description=data.get('description', ''),
             short_description=data.get('short_description'),
-            preview=data.get('preview'),
             status=data.get('status', 'on_progress'),
             created_by=data['created_by']
         )
         db.session.add(new_project)
         db.session.flush()
 
+        # contributors
         for user_id in contributors:
             contributor_user = User.query.get(user_id)
             if not contributor_user:
@@ -46,6 +48,24 @@ def create_project_controller():
                 return jsonify({"message": f"User dengan id {user_id} tidak ditemukan sebagai kontributor"}), 404
             contributor = Contributor(project_id=new_project.id, user_id=int(user_id))
             db.session.add(contributor)
+
+        if 'previews' in data:
+            db.session.rollback()
+            return jsonify({"message": "Field 'previews' is not accepted. Use 'preview' (string or list) instead."}), 400
+
+        legacy_preview = data.get('preview')
+        if legacy_preview is not None:
+            # allow preview to be either a single string or a list of strings
+            if isinstance(legacy_preview, list):
+                for fname in legacy_preview:
+                    pp = ProjectPreview(project_id=new_project.id, filename=fname)
+                    db.session.add(pp)
+            elif isinstance(legacy_preview, str):
+                pp = ProjectPreview(project_id=new_project.id, filename=legacy_preview)
+                db.session.add(pp)
+            else:
+                db.session.rollback()
+                return jsonify({"message": "Field 'preview' must be a string or list of strings."}), 400
 
         db.session.commit()
         return jsonify({
@@ -71,28 +91,13 @@ def manage_projects_controller():
         if not projects:
             return jsonify({"message": "Tidak ada data proyek yang ditemukan"}), 404
 
+        schema = ProjectListSchema(many=True)
+        data = schema.dump(projects)
+
         return jsonify({
             "message": "Data proyek berhasil diambil",
-            "count": len(projects),
-            "data": [
-                {
-                    'id': p.id,
-                    'title': p.title,
-                    'status': p.status,
-                    'description': p.description,
-                    'short_description': p.short_description,
-                    'preview': p.preview,
-                    'created_by': p.created_by,
-                    'created_at': p.created_at.isoformat() if p.created_at else None,
-                    'contributors': [
-                        {
-                            'id': c.user.id,
-                            'name': c.user.name,
-                            'avatar_url': c.user.avatar_url
-                        } for c in p.contributors if c.user
-                    ]
-                } for p in projects
-            ]
+            "count": len(data),
+            "data": data
         }), 200
 
     except Exception as e:
@@ -112,25 +117,12 @@ def get_project_by_id_controller(project_id):
         if not project:
             return jsonify({"message": f"Proyek dengan ID {project_id} tidak ditemukan"}), 404
 
+        schema = ProjectDetailSchema()
+        data = schema.dump(project)
+
         return jsonify({
             "message": "Data proyek berhasil diambil",
-            "data": {
-                'id': project.id,
-                'title': project.title,
-                'status': project.status,
-                'description': project.description,
-                'short_description': project.short_description,
-                'preview': project.preview,
-                'created_by': project.created_by,
-                'created_at': project.created_at.isoformat() if project.created_at else None,
-                'contributors': [
-                    {
-                        'id': c.user.id,
-                        'name': c.user.name,
-                        'avatar_url': c.user.avatar_url
-                    } for c in project.contributors if c.user
-                ]
-            }
+            "data": data
         }), 200
 
     except Exception as e:
@@ -157,8 +149,23 @@ def edit_project_controller(project_id):
             project.description = data['description']
         if 'short_description' in data:
             project.short_description = data['short_description']
+        
+        if 'previews' in data:
+            return jsonify({"message": "Field 'previews' is not accepted. Use 'preview' (string or list) instead."}), 400
+
         if 'preview' in data:
-            project.preview = data['preview']
+            ProjectPreview.query.filter_by(project_id=project.id).delete()
+            legacy_preview = data.get('preview')
+            if isinstance(legacy_preview, list):
+                for fname in legacy_preview:
+                    pp = ProjectPreview(project_id=project.id, filename=fname)
+                    db.session.add(pp)
+            elif isinstance(legacy_preview, str):
+                pp = ProjectPreview(project_id=project.id, filename=legacy_preview)
+                db.session.add(pp)
+            else:
+                return jsonify({"message": "Field 'preview' must be a string or list of strings."}), 400
+
         if 'status' in data:
             project.status = data['status']
 

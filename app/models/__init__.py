@@ -4,5 +4,6 @@ from .project_model import Project
 from .contributors_model import Contributor
 from .sosmed_model import Sosmed
 from .kick_request_model import KickRequest  
+from .project_preview_model import ProjectPreview
 
-__all__ = ["User", "Pelamar", "Project", "Contributor", "Sosmed", "KickRequest"]
+__all__ = ["User", "Pelamar", "Project", "Contributor", "Sosmed", "KickRequest", "ProjectPreview"]

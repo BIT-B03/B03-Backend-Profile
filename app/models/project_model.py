@@ -11,9 +11,14 @@ class Project(db.Model):
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     short_description = db.Column(db.Text, nullable=True)
-    preview = db.Column(db.String(255), nullable=True)
+    
+    preview = relationship(
+        'ProjectPreview',
+        back_populates='project',
+        lazy=True,
+        cascade="all, delete-orphan"
+    )
 
-    # cascade: contributor ikut terhapus jika project dihapus
     contributors = relationship(
         'Contributor',
         backref='project',
