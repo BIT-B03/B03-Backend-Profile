@@ -12,7 +12,7 @@ from app.controllers.project_controller import (
 
 guest_bp = Blueprint('guest', __name__)
 
-# Projects
+# PROJECT PAGES
 @guest_bp.route('/projects', methods=['GET'])
 def manage_projects():
     return manage_projects_controller()
@@ -21,7 +21,7 @@ def manage_projects():
 def manage_projects_byID(project_id):
     return get_project_by_id_controller(project_id)
 
-# Users
+# MEMBERS PAGES
 @guest_bp.route('/users', methods=['GET'])
 def manage_users():
     return get_all_users_controller()
