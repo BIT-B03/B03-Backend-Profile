@@ -8,11 +8,13 @@ from app.controllers.user_controller import (
 )
 
 user_bp = Blueprint('user', __name__)
-@user_bp.route('/users', methods=['GET'])
+user_public_bp = Blueprint('user_public', __name__)
+
+@user_public_bp.route('/users', methods=['GET'])
 def manage_users():
     return get_all_users_controller()
 
-@user_bp.route('/users/<int:user_id>', methods=['GET'])
+@user_public_bp.route('/users/<int:user_id>', methods=['GET'])
 def manage_users_byID(user_id):
     return get_user_detail_controller(user_id)
 
