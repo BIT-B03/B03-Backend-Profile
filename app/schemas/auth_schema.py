@@ -1,0 +1,16 @@
+from app.extensions import ma
+from marshmallow import fields
+
+class RegisterResponseSchema(ma.Schema):
+    message = fields.String()
+
+class LogoutResponseSchema(ma.Schema):
+    message = fields.String()
+
+class LoginResponseSchema(ma.Schema):
+    access_token = fields.String()
+    user_id = fields.String()
+    role = fields.String()
+    position = fields.String(allow_none=True)
+    name = fields.String(allow_none=True)
+    email = fields.Email(allow_none=True)

@@ -43,3 +43,12 @@ class UserDetailPublicSchema(ma.Schema):
     position = fields.String(allow_none=True)
     avatar_url = fields.String(allow_none=True)
     sosmed = ma.Nested(SosmedSchema)
+
+# Admin list schema (includes role and email)
+class UserAdminListSchema(ma.Schema):
+    id = fields.Integer()
+    name = fields.String()
+    generation = fields.String()
+    position = fields.String(allow_none=True)
+    avatar_url = fields.String(allow_none=True)
+    role = fields.String()

@@ -19,10 +19,8 @@ def create_app():
     
     app = Flask(__name__, instance_relative_config=True)
 
-    # Muat konfigurasi dari objek string
     app.config.from_object('config.Config')
     
-    # Inisialisasi ekstensi dengan aplikasi
     db.init_app(app)
     migrate.init_app(app, db)
     ma.init_app(app)
@@ -32,8 +30,8 @@ def create_app():
     app.register_blueprint(auth_bp, url_prefix='/api/auth')        
     app.register_blueprint(user_bp, url_prefix='/api/user')        
     app.register_blueprint(project_admin_bp, url_prefix='/api/admin') 
-    app.register_blueprint(project_public_bp, url_prefix='/api/proejctPublic') 
-    app.register_blueprint(user_public_bp, url_prefix='/api/public')
+    app.register_blueprint(project_public_bp, url_prefix='/api/projectPublic') 
+    app.register_blueprint(user_public_bp, url_prefix='/api/userPublic')
 
     with app.app_context():
         uploads_path = os.path.join(app.static_folder, 'uploads', 'avatars')
