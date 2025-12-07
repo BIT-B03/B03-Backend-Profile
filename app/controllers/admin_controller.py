@@ -5,9 +5,28 @@ from app.models.project_model import Project
 from app.models.pelamar_model import Pelamar
 from app.extensions import db
 from sqlalchemy.orm import joinedload
-from app.utils.auth import role_required
+from app.schemas.pelamar_schema import PelamarListSchema
+from app.schemas.user_schema import UserAdminListSchema, UserDetailSchema
+from app.models.setting_model import AppSetting
+from app.schemas.setting_schema import PelamarRetentionSchema
+from datetime import datetime, timedelta
+from flask_jwt_extended import get_jwt
 
-# List pendaftar
+# Validator 
+ROLE_ALLOWED = {"user", "admin", "superuser"}
+POSITION_ALLOWED = {"Mentor", "Coordinator", "Co-coordinator", "Members"}
+POSITION_NORMALIZE_MAP = {
+    'mentor': 'Mentor',
+    'pembimbing': 'Mentor',
+    'coordinator': 'Coordinator',
+    'koordinator': 'Coordinator',
+    'kordinator': 'Coordinator',
+    'co-coordinator': 'Co-coordinator',
+    'co coordinator': 'Co-coordinator',
+    'members': 'Members',
+    'member': 'Members',
+}
+
 def list_pelamar_controller():
     sort_by = request.args.get('sort_by', 'created_at')
     order = request.args.get('order', 'desc')
@@ -19,20 +38,9 @@ def list_pelamar_controller():
         else:
             query = query.order_by(column.desc())
     pelamar = query.all()
-    return jsonify([
-        {
-            'id': a.id,
-            'name': a.name,
-            'username': a.username,
-            'generation': a.generation,
-            'email': a.email,
-            'bio': a.bio,
-            'cv_file': a.cv_file,
-            'created_at': a.created_at.isoformat() if a.created_at else None,
-        } for a in pelamar
-    ])
+    data = PelamarListSchema(many=True).dump(pelamar)
+    return jsonify(data)
 
-# Konfirmasi pendaftar
 def confirm_pelamar_controller(id_pelamar):
     pelamar = Pelamar.query.get_or_404(id_pelamar)
     if pelamar.status == 'accepted':
@@ -47,6 +55,7 @@ def confirm_pelamar_controller(id_pelamar):
     )
     db.session.add(user)
     pelamar.status = 'accepted'
+    db.session.delete(pelamar)
     try:
         db.session.commit()
         return jsonify({'message': 'Pendaftar berhasil diterima.'}), 200
@@ -60,48 +69,140 @@ def confirm_pelamar_controller(id_pelamar):
 def reject_pelamar_controller(id_pelamar):
     pelamar = Pelamar.query.get_or_404(id_pelamar)
     try:
-        db.session.delete(pelamar)
+        pelamar.status = 'rejected'
         db.session.commit()
-        return jsonify({'message': 'Pendaftar berhasil dihapus.'}), 200
+        return jsonify({'message': 'Status pendaftar berhasil diubah menjadi rejected.'}), 200
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Gagal reject: {e}'}), 500
 
 def manage_members_controller():
     members = User.query.filter(User.role != 'superadmin').order_by(User.generation, User.name).all()
-    return jsonify([
-        {
-            'id': m.id,
-            'name': m.name,
-            'username': m.username,
-            'generation': m.generation,
-            'email': m.email,
-            'role': m.role
-        } for m in members
-    ])
+    data = UserAdminListSchema(many=True).dump(members)
+    return jsonify(data)
 
-def change_user_role_controller(user_id):
-    data = request.get_json()
-    if not data:
-        return jsonify({'error': 'No input data provided'}), 400
-    new_role = data.get('new_role')
-    if not new_role:
-        return jsonify({'error': 'new_role wajib diisi.'}), 400
+def update_members_controller(user_id):
+    data = request.get_json() or {}
+    claims = get_jwt()
+    requester_role = claims.get('role')
+
     user = User.query.filter_by(id=user_id).first()
     if not user:
         return jsonify({'error': 'User tidak ditemukan.'}), 404
-    if user.role == 'superuser':
-        return jsonify({'error': 'Tidak dapat mengubah role superuser.'}), 403
-    user.role = new_role
+
+    def _normalize_role(val):
+        if val is None:
+            return None
+        v = str(val).strip().lower()
+        return v if v in ROLE_ALLOWED else None
+
+    def _normalize_position(val):
+        if val is None:
+            return None
+        v = str(val).strip().lower()
+        return POSITION_NORMALIZE_MAP.get(v)
+
+    role_raw = data.get('role') or data.get('new_role')
+    position_raw = data.get('position')
+    role_canonical = _normalize_role(role_raw)
+    position_canonical = _normalize_position(position_raw)
+
+    if role_raw is not None and role_canonical is None:
+        return jsonify({'error': 'Role tidak valid.', 'allowed': sorted(list(ROLE_ALLOWED))}), 400
+    if position_raw is not None and position_canonical is None:
+        return jsonify({'error': 'Position tidak valid.', 'allowed': sorted(list(POSITION_ALLOWED))}), 400
+
+    if requester_role == 'superuser':
+        new_role = role_canonical
+        new_position = position_canonical
+
+        if user.role == 'superuser' and new_role:
+            return jsonify({'error': 'Tidak dapat mengubah role pengguna superuser.'}), 403
+
+        updatable_fields = [
+            'name', 'username', 'email', 'generation', 'bio', 'description', 'avatar_url'
+        ]
+        for field in updatable_fields:
+            if field in data:
+                setattr(user, field, data.get(field))
+
+        if new_position is not None:
+            user.position = new_position
+        if new_role is not None:
+            user.role = new_role
+
+        try:
+            db.session.commit()
+            return jsonify({'message': 'Data pengguna berhasil diperbarui oleh superuser.'}), 200
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({'error': f'Gagal memperbarui data: {e}'}), 500
+
+    elif requester_role == 'admin':
+        new_role = role_canonical
+        new_position = position_canonical
+
+        if user.role == 'superuser':
+            return jsonify({'error': 'Admin tidak dapat mengubah data milik superuser.'}), 403
+
+        if new_role is not None:
+            if new_role == 'superuser':
+                return jsonify({'error': 'Admin tidak dapat menetapkan role superuser.'}), 403
+            user.role = new_role
+
+        if new_position is not None:
+            user.position = new_position
+
+        if new_role is None and new_position is None:
+            return jsonify({'error': 'Tidak ada perubahan yang diajukan. Kirim "role" atau "position".'}), 400
+
+        try:
+            db.session.commit()
+            return jsonify({'message': f'Data user {user.username} berhasil diperbarui.'}), 200
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({'error': f'Gagal memperbarui data: {e}'}), 500
+
+    else:
+        return jsonify({'error': 'Akses ditolak.'}), 403
+
+def set_pelamar_retention_controller():
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'No input data provided'}), 400
+    schema = PelamarRetentionSchema()
+    errors = schema.validate(data)
+    if errors:
+        return jsonify({'error': 'Validation failed', 'detail': errors}), 400
+    days = data.get('days')
     try:
+        AppSetting.set('pelamar_retention_days', int(days))
         db.session.commit()
-        return jsonify({'message': f'Role user {user.username} berhasil diubah menjadi {new_role}.'})
+        return jsonify({'message': 'Retention days updated', 'days': int(days)}), 200
     except Exception as e:
         db.session.rollback()
-        return jsonify({'error': f'Gagal mengubah role: {e}'}), 500
+        return jsonify({'error': f'Gagal mengubah retention: {e}'}), 500
 
-# [READ] User by ID (Admin Only)
-@role_required("admin", "superadmin")
+def get_pelamar_retention_controller():
+    value = AppSetting.get('pelamar_retention_days', default='30')
+    return jsonify({'days': int(value)})
+
+def cleanup_rejected_pelamar_controller():
+    try:
+        days = int(AppSetting.get('pelamar_retention_days', default='30'))
+        cutoff = datetime.utcnow() - timedelta(days=days)
+        to_delete = Pelamar.query.filter(
+            Pelamar.status == 'rejected',
+            Pelamar.created_at <= cutoff
+        ).all()
+        for p in to_delete:
+            db.session.delete(p)
+        db.session.commit()
+        return jsonify({'message': 'Cleanup done', 'deleted': len(to_delete)}), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': f'Gagal cleanup: {e}'}), 500
+
 def get_user_by_id_admin_controller(user_id):
     try:
         if request.method != 'GET':
@@ -111,20 +212,10 @@ def get_user_by_id_admin_controller(user_id):
         if not user:
             return jsonify({"message": f"User dengan ID {user_id} tidak ditemukan"}), 404
 
+        data = UserDetailSchema().dump(user)
         return jsonify({
             "message": "Data user berhasil diambil",
-            "data": {
-                'id': user.id,
-                'name': user.name,
-                'username': user.username,
-                'email': user.email,
-                'generation': user.generation,
-                'bio': user.bio,
-                'role': user.role,
-                'position': user.position,
-                'avatar_url': user.avatar_url,
-                'created_at': user.created_at.isoformat() if user.created_at else None,
-            }
+            "data": data,
         }), 200
 
     except Exception as e:

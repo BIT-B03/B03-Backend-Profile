@@ -7,6 +7,7 @@ from app.extensions import db
 from flask_jwt_extended import create_access_token
 from flask import current_app
 import os
+from app.schemas.auth_schema import RegisterResponseSchema, LoginResponseSchema, LogoutResponseSchema
 
 def register_controller():
     name = request.form.get('name')
@@ -51,13 +52,14 @@ def register_controller():
     db.session.add(applicant)
     try:
         db.session.commit()
-        return jsonify({'message': 'Pendaftaran berhasil! Menunggu konfirmasi admin.'}), 201
+        payload = {'message': 'Pendaftaran berhasil! Menunggu konfirmasi admin.'}
+        data = RegisterResponseSchema().dump(payload)
+        return jsonify(data), 201
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Terjadi kesalahan: {e}'}), 500
 
 def login_controller():
-    # ... (kode fungsi ini tidak perlu diubah)
     data = request.get_json()
     if not data:
         return jsonify({'error': 'No input data provided'}), 400
@@ -73,25 +75,37 @@ def login_controller():
             identity='Superuser',
             additional_claims={'role': 'superuser'}
         )
-        return jsonify({
+        payload = {
             'access_token': access_token,
             'user_id': 'superuser',
             'role': 'superuser',
             'name': current_app.config.get('SUPERADMIN_NAME'),
             'email': current_app.config.get('SUPERADMIN_EMAIL')
-        })
+        }
+        data = LoginResponseSchema().dump(payload)
+        return jsonify(data)
 
     user = User.query.filter_by(username=username).first()
     if user and check_password_hash(user.password, password):
-        access_token = create_access_token(identity=str(user.id), additional_claims={'role': user.role})
-        return jsonify({
+        claims = {
+            'role': user.role,
+            'position': user.position,
+        }
+        access_token = create_access_token(identity=str(user.id), additional_claims=claims)
+        payload = {
             'access_token': access_token,
-            'user_id': user.id,
-            'role': user.role
-        })
+            'user_id': str(user.id),
+            'role': user.role,
+            'position': user.position,
+            'name': user.name,
+            'email': user.email,
+        }
+        data = LoginResponseSchema().dump(payload)
+        return jsonify(data)
     else:
         return jsonify({'error': 'Username atau password salah.'}), 401
 
 def logout_controller():
-    # ... (kode fungsi ini tidak perlu diubah)
-    return jsonify({'message': 'Anda berhasil logout.'})
+    payload = {'message': 'Anda berhasil logout.'}
+    data = LogoutResponseSchema().dump(payload)
+    return jsonify(data)
