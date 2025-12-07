@@ -52,7 +52,7 @@ def register_controller():
     db.session.add(applicant)
     try:
         db.session.commit()
-        payload = {'message': 'Pendaftaran berhasil! Menunggu konfirmasi admin.'}
+        payload = {'message': 'Pendaftaran berhasil! Menunggu konfirmasi admin.', 'user_id': str(applicant.id)}
         data = RegisterResponseSchema().dump(payload)
         return jsonify(data), 201
     except Exception as e:
