@@ -1,7 +1,9 @@
 from flask import Flask
 import os
 from dotenv import load_dotenv
-from app.extensions import db, migrate, ma, jwt
+from app.extensions import db, migrate, ma, jwt, scheduler
+from app.utils.cleanup import cleanup_confirmed_applicants
+from datetime import datetime, timedelta
 
 def create_app():
     # Import semua blueprint yang diperlukan (legacy + tambahan hybrid)
@@ -39,5 +41,19 @@ def create_app():
         for path in [app.instance_path, uploads_path, cv_path]:
             if not os.path.exists(path):
                 os.makedirs(path)
+
+    try:
+        scheduler.add_job(
+            func=lambda: cleanup_confirmed_applicants(days_to_keep=7, app=app),
+            trigger='cron',
+            hour=0, minute=0,
+            id='cleanup_confirmed_applicants_daily',
+            replace_existing=True,
+            next_run_time=datetime.utcnow() + timedelta(seconds=5)
+        )
+        if not getattr(scheduler, 'running', False):
+            scheduler.start()
+    except Exception:
+        pass
 
     return app
