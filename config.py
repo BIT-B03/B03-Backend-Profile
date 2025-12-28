@@ -6,7 +6,9 @@ class Config:
     SECRET_KEY = os.getenv('SECRET_KEY', 'super-secret-key')
     DB_NAME = os.getenv('DB_NAME')
     DB_FOLDER = os.getenv('DB_FOLDER')
-    SQLALCHEMY_DATABASE_URI = f"sqlite:///{os.path.join(os.path.abspath(os.getcwd()), DB_FOLDER, DB_NAME)}"
+    # Use config file location as project base so DB path is stable regardless of current working directory
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    SQLALCHEMY_DATABASE_URI = f"sqlite:///{os.path.join(BASE_DIR, DB_FOLDER, DB_NAME)}"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     PYTHONPATH = os.getenv('PYTHONPATH', '.')
 
@@ -16,3 +18,5 @@ class Config:
     SUPERADMIN_EMAIL = os.getenv('SUPERADMIN_EMAIL')
     SUPERADMIN_NAME = os.getenv('SUPERADMIN_NAME')
     SUPERADMIN_GENERATION = os.getenv('SUPERADMIN_GENERATION')
+
+    INTERVALS = 86400
