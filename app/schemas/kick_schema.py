@@ -1,28 +1,24 @@
 from app.extensions import ma
-from marshmallow import fields
+from marshmallow import fields, INCLUDE
 
 class KickRequestSchema(ma.Schema):
     id = fields.Integer()
-    project_id = fields.Integer()
+    project_id = fields.Integer(allow_none=True)
     user_id = fields.Integer()
     requested_by = fields.Integer()
-    status = fields.String()
-    pembimbing_approved = fields.Boolean()
-    koordinator_approved = fields.Boolean()
+    mentor_approved = fields.Boolean(allow_none=True)
+    koordinator_approved = fields.Boolean(allow_none=True)
+    koordinator_approval_count = fields.Integer(allow_none=True)
+    approved_by = fields.String(allow_none=True)
+    status = fields.String(allow_none=True)
+    reason = fields.String(allow_none=True)
     created_at = fields.DateTime(allow_none=True)
 
-class KickRequestCreateResponseSchema(ma.Schema):
-    message = fields.String()
-    request_id = fields.Integer()
-    status = fields.String()
+class KickCreateSchema(ma.Schema):
+    class Meta:
+        unknown = INCLUDE
+    reason = fields.String(required=True)
 
-class KickRequestApproveResponseSchema(ma.Schema):
-    message = fields.String()
-    request_id = fields.Integer()
-    status = fields.String()
-    pembimbing_approved = fields.Boolean()
-    koordinator_approved = fields.Boolean()
-
-class KickRequestListResponseSchema(ma.Schema):
-    count = fields.Integer()
-    requests = fields.Nested(KickRequestSchema, many=True)
+class KickRequestListSchema(KickRequestSchema):
+    user_name = fields.String(allow_none=True)
+    user_username = fields.String(allow_none=True)

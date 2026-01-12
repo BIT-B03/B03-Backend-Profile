@@ -9,6 +9,7 @@ from app.schemas.pelamar_schema import PelamarListSchema
 from app.schemas.user_schema import UserAdminListSchema, UserDetailSchema
 from app.models.setting_model import AppSetting
 from app.schemas.setting_schema import PelamarRetentionSchema
+from app.schemas.setting_schema import PelamarRetentionSchema, DefaultGenerationSchema
 from datetime import datetime, timedelta
 from flask_jwt_extended import get_jwt
 
@@ -182,6 +183,29 @@ def set_pelamar_retention_controller():
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Gagal mengubah retention: {e}'}), 500
+
+def set_default_generation_controller():
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'No input data provided'}), 400
+
+    schema = DefaultGenerationSchema()
+    errors = schema.validate(data)
+    if errors:
+        return jsonify({'error': 'Validation failed', 'detail': errors}), 400
+
+    generation = str(data.get('generation')).strip()
+    try:
+        AppSetting.set('default_generation', generation)
+        db.session.commit()
+        return jsonify({'message': 'Default generation updated', 'generation': generation}), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': f'Gagal mengubah default generation: {e}'}), 500
+
+def get_default_generation_controller():
+    value = AppSetting.get('default_generation')
+    return jsonify({'generation': value}), 200
 
 def get_pelamar_retention_controller():
     value = AppSetting.get('pelamar_retention_days', default='30')

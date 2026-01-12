@@ -1,5 +1,5 @@
 from flask import Blueprint, jsonify, current_app
-from app.utils.auth import jwt_required_custom, role_required, position_required, role_and_position_required
+from app.utils.auth import jwt_required_custom, role_required, position_required, role_and_position_required, role_or_position_required
 
 from app.controllers.admin_controller import (
     manage_members_controller,
@@ -10,12 +10,14 @@ from app.controllers.admin_controller import (
     set_pelamar_retention_controller,
     get_pelamar_retention_controller,
     cleanup_rejected_pelamar_controller,
+    set_default_generation_controller,
+    get_default_generation_controller,
 )
 
 from app.controllers.kick_controller import (
     create_kick_request_controller,
     approve_kick_request_controller,
-    list_kick_requests_controller,
+    list_pending_kick_requests_controller,
 )
 
 from app.utils.cleanup import cleanup_confirmed_applicants
@@ -60,20 +62,21 @@ def update_members(user_id):
 
 @admin_bp.route('/kick-requests', methods=['GET'])
 @jwt_required_custom
-@role_and_position_required(roles=['admin', 'superuser'], positions=['pembimbing', 'koordinator'])
-def list_kick_requests():
-    return list_kick_requests_controller()
+@role_or_position_required(roles=['superuser', 'admin'], positions=['Coordinator', 'Mentor'])
+def list_pending_kick_requests():
+    return list_pending_kick_requests_controller()
 
 
-@admin_bp.route('/kick-requests', methods=['POST'])
+@admin_bp.route('/kick-requests/<int:user_id>', methods=['POST'])
 @jwt_required_custom
-def create_kick_request():
-    return create_kick_request_controller()
+@role_or_position_required(roles=['superuser', 'admin'], positions=['Coordinator', 'Mentor'])
+def create_kick_request(user_id):
+    return create_kick_request_controller(user_id)
 
 
-@admin_bp.route('/kick-requests/<int:request_id>/approve', methods=['PUT'])
+@admin_bp.route('/kick-requests/approve/<int:request_id>', methods=['PUT'])
 @jwt_required_custom
-@role_and_position_required(roles=['admin', 'superuser'], positions=['pembimbing', 'koordinator'])
+@role_or_position_required(roles=['superuser', 'admin'], positions=['Coordinator', 'Mentor'])
 def approve_kick_request(request_id):
     return approve_kick_request_controller(request_id)
 
@@ -90,6 +93,20 @@ def get_pelamar_retention():
 @role_required('admin', 'superuser')
 def set_pelamar_retention():
     return set_pelamar_retention_controller()
+
+
+@admin_bp.route('/settings/default-generation', methods=['GET'])
+@jwt_required_custom
+@role_required('admin', 'superuser')
+def get_default_generation():
+    return get_default_generation_controller()
+
+
+@admin_bp.route('/settings/default-generation', methods=['PUT'])
+@jwt_required_custom
+@role_required('admin', 'superuser')
+def set_default_generation():
+    return set_default_generation_controller()
 
 
 @admin_bp.route('/pelamar/cleanup', methods=['POST'])
