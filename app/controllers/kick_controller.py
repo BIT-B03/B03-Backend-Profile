@@ -1,89 +1,156 @@
-from flask import request, jsonify
+from flask import jsonify, request
 from app.extensions import db
-from app.models.kick_request_model import KickRequest
-from flask_jwt_extended import get_jwt_identity
-from app.schemas.kick_schema import (
-    KickRequestSchema,
-    KickRequestCreateResponseSchema,
-    KickRequestApproveResponseSchema,
-    KickRequestListResponseSchema,
-)
+from app.models.kick_model import KickRequest
+from app.models.user_model import User
+from app.schemas.kick_schema import KickRequestSchema, KickCreateSchema, KickRequestListSchema
+from flask_jwt_extended import get_jwt, get_jwt_identity
+from marshmallow import ValidationError
+from datetime import datetime
+import json
 
-def create_kick_request_controller():
-    data = request.get_json()
-    project_id = data.get("project_id")
-    user_id = data.get("user_id")
 
-    if not project_id or not user_id:
-        return jsonify({"error": "project_id and user_id are required"}), 400
-
-    current_user = get_jwt_identity()
-
-    existing_request = KickRequest.query.filter_by(
-        project_id=project_id,
-        user_id=user_id,
-        status="pending"
-    ).first()
-    if existing_request:
-        return jsonify({"error": "Kick request for this member already exists"}), 400
-
+def create_kick_request_controller(user_id):
+    data = request.get_json() or {}
+    schema = KickCreateSchema()
     try:
-        new_request = KickRequest(
-            project_id=project_id,
-            user_id=user_id,
-            requested_by=current_user["id"],
-            status="pending"
-        )
-        db.session.add(new_request)
+        payload = schema.load(data or {})
+    except ValidationError as err:
+        return jsonify({'error': 'Validation failed', 'detail': err.messages}), 400
+
+    reason = payload.get('reason')
+
+    # simple existence checks
+    target = User.query.get(user_id)
+    if not target:
+        return jsonify({'error': 'User tujuan tidak ditemukan.'}), 404
+
+    # Kick is for organization-level removal. Do not allow kicking top-level admins.
+    if getattr(target, 'role', None) in ('superuser',):
+        return jsonify({'error': 'Tidak diperbolehkan membuat kick request terhadap akun superuser.'}), 403
+
+    # Prevent self-kick
+    requester = get_jwt_identity()
+    if str(requester) == str(user_id) or requester == user_id:
+        return jsonify({'error': 'Tidak dapat membuat kick request untuk diri sendiri.'}), 400
+
+    # Prevent duplicate pending request for same user
+    existing = KickRequest.query.filter_by(user_id=user_id, status='pending').first()
+    if existing:
+        return jsonify({
+            'error': 'Sudah ada kick request pending untuk user ini.',
+            'user_id': user_id,
+            'existing_request_id': existing.id
+        }), 409
+
+    kr = KickRequest(
+        user_id=user_id,
+        requested_by=requester,
+        mentor_approved=False,
+        koordinator_approved=False,
+        koordinator_approval_count=0,
+        approved_by='[]',
+        reason=reason,
+        status='pending',
+        created_at=datetime.utcnow()
+    )
+    db.session.add(kr)
+    try:
         db.session.commit()
-
-        payload = {
-            "message": "Kick request created successfully",
-            "request_id": new_request.id,
-            "status": new_request.status,
-        }
-        data = KickRequestCreateResponseSchema().dump(payload)
-        return jsonify(data), 201
-
+        return jsonify({'message': 'Kick request berhasil dibuat.', 'id': kr.id}), 201
     except Exception as e:
         db.session.rollback()
-        return jsonify({"error": str(e)}), 500
+        return jsonify({'error': f'Gagal membuat kick request: {e}'}), 500
 
+def list_pending_kick_requests_controller():
+    qs = KickRequest.query.filter_by(status='pending').order_by(KickRequest.created_at.desc()).all()
+    schema = KickRequestListSchema()
+    out = []
+    for kr in qs:
+        user = User.query.get(kr.user_id)
+        data = schema.dump(kr)
+        data['user_name'] = user.name if user else None
+        data['user_username'] = user.username if user else None
+        out.append(data)
+    return jsonify(out)
 
 def approve_kick_request_controller(request_id):
-    current_user = get_jwt_identity()
-    role = current_user.get("role", "")
+    claims = get_jwt()
+    approver_id = get_jwt_identity()
+    role = claims.get('role')
+    position = claims.get('position')
 
-    kick_request = KickRequest.query.get_or_404(request_id)
+    # Get approver username
+    approver = User.query.get(approver_id)
+    if not approver:
+        return jsonify({'error': 'Approver tidak ditemukan.'}), 404
+    approver_username = approver.username
 
-    if role == "pembimbing":
-        kick_request.pembimbing_approved = True
-    elif role == "koordinator":
-        kick_request.koordinator_approved = True
-    else:
-        return jsonify({"error": "Unauthorized. Only pembimbing or koordinator can approve."}), 403
+    kr = KickRequest.query.get_or_404(request_id)
+    if kr.status == 'approved':
+        return jsonify({'message': 'Request sudah disetujui.'}), 400
 
-    if kick_request.pembimbing_approved and kick_request.koordinator_approved:
-        kick_request.status = "approved"
-    db.session.commit()
+    # Check if this username has already approved
+    approved_by = json.loads(kr.approved_by or '[]')
+    if approver_username in approved_by:
+        return jsonify({'error': 'Anda sudah menyetujui request ini.'}), 400
 
-    payload = {
-        "message": "Approval updated successfully",
-        "request_id": kick_request.id,
-        "status": kick_request.status,
-        "pembimbing_approved": kick_request.pembimbing_approved,
-        "koordinator_approved": kick_request.koordinator_approved,
-    }
-    data = KickRequestApproveResponseSchema().dump(payload)
-    return jsonify(data), 200
+    set_mentor = False
+    set_koordinator = False
 
+    pos = (position or '').strip().lower()
+    if role == 'superuser' or 'mentor' in pos:
+        set_mentor = True
+    if role in ('admin', 'superadmin') or 'koordinator' in pos or 'coordinator' in pos:
+        set_koordinator = True
 
-def list_kick_requests_controller():
-    requests = KickRequest.query.order_by(KickRequest.created_at.desc()).all()
-    requests_dump = KickRequestSchema(many=True).dump(requests)
-    payload = {
-        "count": len(requests_dump),
-        "requests": requests_dump,
-    }
-    data = KickRequestListResponseSchema().dump(payload)
-    return jsonify(data), 200
+    if not (set_mentor or set_koordinator):
+        return jsonify({'error': 'Akses ditolak. Butuh role admin/superuser atau posisi koordinator/mentor untuk menyetujui.'}), 403
+
+    # Apply the approval(s)
+    changed = False
+    if set_mentor and not kr.mentor_approved:
+        kr.mentor_approved = True
+        changed = True
+    if set_koordinator and kr.koordinator_approval_count < 2:
+        kr.koordinator_approval_count += 1
+        if kr.koordinator_approval_count >= 2:
+            kr.koordinator_approved = True
+        changed = True
+
+    if changed:
+        approved_by.append(approver_username)
+        kr.approved_by = json.dumps(approved_by)
+
+    if not changed:
+        return jsonify({'message': 'Tidak ada perubahan approval (mungkin sudah disetujui oleh Anda).'}), 200
+
+    try:
+        if kr.mentor_approved and kr.koordinator_approval_count >= 2:
+            target = User.query.get(kr.user_id)
+            if not target:
+                kr.status = 'approved'
+                db.session.commit()
+                return jsonify({'message': 'User tidak ditemukan, request tetap ditandai approved.'}), 200
+
+            # Do not allow deleting top-level superadmin/superuser accounts
+            if getattr(target, 'role', None) in ('superadmin', 'superuser'):
+                kr.status = 'rejected'
+                db.session.commit()
+                return jsonify({'error': 'Tidak diperbolehkan mengeluarkan pengguna dengan hak admin tertinggi.'}), 403
+
+            # remove related rows: contributors, sosmed, then user
+            from app.models.contributors_model import Contributor
+            from app.models.sosmed_model import Sosmed
+
+            Contributor.query.filter_by(user_id=target.id).delete()
+            Sosmed.query.filter_by(user_id=target.id).delete()
+            db.session.delete(target)
+            kr.status = 'approved'
+            db.session.commit()
+            return jsonify({'message': f'User {target.username} berhasil dikeluarkan dari organisasi.'}), 200
+
+        db.session.commit()
+        return jsonify({'message': 'Approval dicatat.'}), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': f'Gagal memproses approval: {e}'}), 500

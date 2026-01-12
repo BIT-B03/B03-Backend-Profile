@@ -8,19 +8,24 @@ from flask_jwt_extended import create_access_token
 from flask import current_app
 import os
 from app.schemas.auth_schema import RegisterResponseSchema, LoginResponseSchema, LogoutResponseSchema
+from app.models.setting_model import AppSetting
 
 def register_controller():
     name = request.form.get('name')
     username = request.form.get('username')
     password = request.form.get('password')
     confirm_password = request.form.get('confirm_password')
-    generation = request.form.get('generation')
+    generation = AppSetting.get('default_generation')
     email = request.form.get('email', f"{username}@community.com")
     bio = request.form.get('bio')
     cv_file = request.files.get('cv_file')
 
-    if not all([name, username, password, confirm_password, generation, cv_file]):
+    if not all([name, username, password, confirm_password, cv_file]):
         return jsonify({'error': 'Semua field dan file CV wajib diisi.'}), 400
+    if 'generation' in request.form:
+        return jsonify({'error': 'Field generation tidak diizinkan. Generation diatur oleh admin.'}), 400
+    if not generation:
+        return jsonify({'error': 'Generation belum diset oleh admin. Silakan hubungi admin.'}), 400
     if Pelamar.query.filter_by(username=username).first() or User.query.filter_by(username=username).first():
         return jsonify({'error': 'Username sudah digunakan.'}), 400
     if Pelamar.query.filter_by(email=email).first() or User.query.filter_by(email=email).first():
