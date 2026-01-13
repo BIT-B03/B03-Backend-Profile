@@ -1,9 +1,11 @@
 from app.extensions import ma
 from marshmallow import fields
+from app.utils.id_hash import encode_id
 
 
 class UserListSchema(ma.Schema):
     id = fields.Integer()
+    hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     name = fields.String()
     generation = fields.String()
     position = fields.String(allow_none=True)
@@ -20,6 +22,7 @@ class SosmedSchema(ma.Schema):
 
 class UserDetailSchema(ma.Schema):
     id = fields.Integer()
+    hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     name = fields.String()
     username = fields.String()
     email = fields.Email()
@@ -34,6 +37,7 @@ class UserDetailSchema(ma.Schema):
 
 class UserDetailPublicSchema(ma.Schema):
     id = fields.Integer()
+    hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     name = fields.String()
     username = fields.String()
     email = fields.Email()
@@ -47,6 +51,7 @@ class UserDetailPublicSchema(ma.Schema):
 # Admin list schema (includes role and email)
 class UserAdminListSchema(ma.Schema):
     id = fields.Integer()
+    hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     name = fields.String()
     generation = fields.String()
     position = fields.String(allow_none=True)

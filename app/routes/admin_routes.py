@@ -21,6 +21,7 @@ from app.controllers.kick_controller import (
 )
 
 from app.utils.cleanup import cleanup_confirmed_applicants
+from app.utils.id_hash import decode_id
 
 admin_bp = Blueprint('admin', __name__)
 
@@ -32,17 +33,25 @@ def list_applicants():
     return list_pelamar_controller()
 
 
-@admin_bp.route('/pelamar/confirm/<int:id_pelamar>', methods=['PUT'])
+@admin_bp.route('/pelamar/confirm/<id_hash>', methods=['PUT'])
 @jwt_required_custom
 @role_required('admin', 'superuser')
-def confirm_applicant(id_pelamar):
+def confirm_applicant(id_hash):
+    try:
+        id_pelamar = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
     return confirm_pelamar_controller(id_pelamar)
 
 
-@admin_bp.route('/pelamar/reject/<int:id_pelamar>', methods=['PUT'])
+@admin_bp.route('/pelamar/reject/<id_hash>', methods=['PUT'])
 @jwt_required_custom
 @role_required('admin', 'superuser')
-def reject_applicant(id_pelamar):
+def reject_applicant(id_hash):
+    try:
+        id_pelamar = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
     return reject_pelamar_controller(id_pelamar)
 
 
@@ -53,10 +62,14 @@ def manage_members():
     return manage_members_controller()
 
 
-@admin_bp.route('/updateMember/<int:user_id>', methods=['PUT'])
+@admin_bp.route('/updateMember/<id_hash>', methods=['PUT'])
 @jwt_required_custom
 @role_required('superuser', 'admin')
-def update_members(user_id):
+def update_members(id_hash):
+    try:
+        user_id = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
     return update_members_controller(user_id)
 
 
@@ -67,17 +80,25 @@ def list_pending_kick_requests():
     return list_pending_kick_requests_controller()
 
 
-@admin_bp.route('/kick-requests/<int:user_id>', methods=['POST'])
+@admin_bp.route('/kick-requests/<id_hash>', methods=['POST'])
 @jwt_required_custom
 @role_or_position_required(roles=['superuser', 'admin'], positions=['Coordinator', 'Mentor'])
-def create_kick_request(user_id):
+def create_kick_request(id_hash):
+    try:
+        user_id = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
     return create_kick_request_controller(user_id)
 
 
-@admin_bp.route('/kick-requests/approve/<int:request_id>', methods=['PUT'])
+@admin_bp.route('/kick-requests/approve/<id_hash>', methods=['PUT'])
 @jwt_required_custom
 @role_or_position_required(roles=['superuser', 'admin'], positions=['Coordinator', 'Mentor'])
-def approve_kick_request(request_id):
+def approve_kick_request(id_hash):
+    try:
+        request_id = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
     return approve_kick_request_controller(request_id)
 
 
