@@ -7,6 +7,7 @@ from flask_jwt_extended import get_jwt, get_jwt_identity
 from marshmallow import ValidationError
 from datetime import datetime
 import json
+from app.utils.id_hash import encode_id
 
 
 def create_kick_request_controller(user_id):
@@ -30,7 +31,13 @@ def create_kick_request_controller(user_id):
 
     # Prevent self-kick
     requester = get_jwt_identity()
-    if str(requester) == str(user_id) or requester == user_id:
+    # Ensure requester is a numeric user id (superuser identity is non-numeric and not allowed to create requests)
+    try:
+        requester_int = int(requester)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'Hanya pengguna terdaftar dapat membuat kick request.'}), 403
+
+    if str(requester_int) == str(user_id) or requester_int == user_id:
         return jsonify({'error': 'Tidak dapat membuat kick request untuk diri sendiri.'}), 400
 
     # Prevent duplicate pending request for same user
@@ -44,7 +51,7 @@ def create_kick_request_controller(user_id):
 
     kr = KickRequest(
         user_id=user_id,
-        requested_by=requester,
+        requested_by=requester_int,
         mentor_approved=False,
         koordinator_approved=False,
         koordinator_approval_count=0,
@@ -56,7 +63,7 @@ def create_kick_request_controller(user_id):
     db.session.add(kr)
     try:
         db.session.commit()
-        return jsonify({'message': 'Kick request berhasil dibuat.', 'id': kr.id}), 201
+        return jsonify({'message': 'Kick request berhasil dibuat.', 'id': kr.id, 'hashed_id': encode_id(kr.id)}), 201
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Gagal membuat kick request: {e}'}), 500
@@ -67,9 +74,26 @@ def list_pending_kick_requests_controller():
     out = []
     for kr in qs:
         user = User.query.get(kr.user_id)
-        data = schema.dump(kr)
+        # Ensure requested_by is numeric before serializing (tolerate legacy/malformed rows)
+        try:
+            if isinstance(kr.requested_by, str) and kr.requested_by.isdigit():
+                kr.requested_by = int(kr.requested_by)
+            elif not isinstance(kr.requested_by, int):
+                # Non-numeric identity (e.g., 'Superuser') -> normalize to None to avoid serialization error
+                kr.requested_by = None
+
+            data = schema.dump(kr)
+        except Exception:
+            # Last resort: remove/normalize problematic field and retry
+            kr.requested_by = None
+            data = schema.dump(kr)
         data['user_name'] = user.name if user else None
         data['user_username'] = user.username if user else None
+        # include hashed id for front-end usage (routes expect id hash)
+        try:
+            data['hashed_id'] = encode_id(kr.id)
+        except Exception:
+            data['hashed_id'] = None
         out.append(data)
     return jsonify(out)
 

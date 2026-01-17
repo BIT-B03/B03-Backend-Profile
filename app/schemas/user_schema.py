@@ -4,7 +4,6 @@ from app.utils.id_hash import encode_id
 
 
 class UserListSchema(ma.Schema):
-    id = fields.Integer()
     hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     name = fields.String()
     generation = fields.String()
@@ -21,7 +20,6 @@ class SosmedSchema(ma.Schema):
 
 
 class UserDetailSchema(ma.Schema):
-    id = fields.Integer()
     hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     name = fields.String()
     username = fields.String()
@@ -36,7 +34,6 @@ class UserDetailSchema(ma.Schema):
 
 
 class UserDetailPublicSchema(ma.Schema):
-    id = fields.Integer()
     hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     name = fields.String()
     username = fields.String()
@@ -50,7 +47,6 @@ class UserDetailPublicSchema(ma.Schema):
 
 # Admin list schema (includes role and email)
 class UserAdminListSchema(ma.Schema):
-    id = fields.Integer()
     hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     name = fields.String()
     generation = fields.String()

@@ -10,6 +10,7 @@ from app.schemas.user_schema import UserAdminListSchema, UserDetailSchema
 from app.models.setting_model import AppSetting
 from app.schemas.setting_schema import PelamarRetentionSchema
 from app.schemas.setting_schema import PelamarRetentionSchema, DefaultGenerationSchema
+from app.utils.id_hash import encode_id
 from datetime import datetime, timedelta
 from flask_jwt_extended import get_jwt
 
@@ -59,7 +60,7 @@ def confirm_pelamar_controller(id_pelamar):
     db.session.delete(pelamar)
     try:
         db.session.commit()
-        return jsonify({'message': 'Pendaftar berhasil diterima.'}), 200
+        return jsonify({'message': 'Pendaftar berhasil diterima.', 'user_id': str(user.id), 'hashed_id': encode_id(user.id)}), 200
     except IntegrityError as ie:
         db.session.rollback()
         return jsonify({'error': 'Username atau email sudah digunakan.', 'detail': str(ie.orig)}), 409

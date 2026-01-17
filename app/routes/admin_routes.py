@@ -12,6 +12,7 @@ from app.controllers.admin_controller import (
     cleanup_rejected_pelamar_controller,
     set_default_generation_controller,
     get_default_generation_controller,
+    get_user_by_id_admin_controller,
 )
 
 from app.controllers.kick_controller import (
@@ -60,6 +61,17 @@ def reject_applicant(id_hash):
 @role_required('admin', 'superuser')
 def manage_members():
     return manage_members_controller()
+
+
+@admin_bp.route('/members/<id_hash>', methods=['GET'])
+@jwt_required_custom
+@role_required('admin', 'superuser')
+def manage_members_byid(id_hash):
+    try:
+        user_id = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
+    return get_user_by_id_admin_controller(user_id)
 
 
 @admin_bp.route('/updateMember/<id_hash>', methods=['PUT'])

@@ -6,6 +6,7 @@ from app.extensions import db
 from sqlalchemy.orm import joinedload
 from app.schemas.project_schema import ProjectListSchema, ProjectDetailSchema
 from app.models.project_preview_model import ProjectPreview
+from app.utils.id_hash import encode_id
 
 
 # [CREATE] New Project
@@ -71,7 +72,8 @@ def create_project_controller():
         db.session.commit()
         return jsonify({
             "message": "Proyek berhasil ditambahkan!",
-            "project_id": new_project.id
+            "project_id": new_project.id,
+            "hashed_id": encode_id(new_project.id)
         }), 201
 
     except Exception as e:

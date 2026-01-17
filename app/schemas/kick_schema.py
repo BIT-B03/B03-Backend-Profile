@@ -1,10 +1,10 @@
 from app.extensions import ma
 from marshmallow import fields, INCLUDE
+from app.utils.id_hash import encode_id
 
 class KickRequestSchema(ma.Schema):
-    id = fields.Integer()
+    hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     project_id = fields.Integer(allow_none=True)
-    user_id = fields.Integer()
     requested_by = fields.Integer()
     mentor_approved = fields.Boolean(allow_none=True)
     koordinator_approved = fields.Boolean(allow_none=True)

@@ -1,21 +1,22 @@
 from app.extensions import ma
 from marshmallow import fields
 from .user_schema import UserListSchema
+from app.utils.id_hash import encode_id
 
 class ContributorProjectListSchema(UserListSchema):
     class Meta:
-        fields = ('id', 'avatar_url')
+        fields = ('hashed_id', 'avatar_url')
 
 class ContributorProjectDetailSchema(UserListSchema):
     class Meta:
-        fields = ('id', 'avatar_url', 'name', 'generation')
+        fields = ('hashed_id', 'avatar_url', 'name', 'generation')
 
 class ProjectPreviewSchema(ma.Schema):
-    id = fields.Integer()
+    hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     filename = fields.String()
 
 class ProjectListSchema(ma.Schema):
-    id = fields.Integer()
+    hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     title = fields.String()
     status = fields.String()
     short_description = fields.String(allow_none=True)
@@ -28,7 +29,7 @@ class ProjectListSchema(ma.Schema):
         return ContributorProjectListSchema(many=True).dump(users)
 
 class ProjectDetailSchema(ma.Schema):
-    id = fields.Integer()
+    hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     title = fields.String()
     preview = fields.Nested(ProjectPreviewSchema, many=True)
     description = fields.String(allow_none=True)
