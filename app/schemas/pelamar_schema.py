@@ -1,8 +1,9 @@
 from app.extensions import ma
 from marshmallow import fields
+from app.utils.id_hash import encode_id
 
 class PelamarListSchema(ma.Schema):
-    id = fields.Integer()
+    hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     name = fields.String()
     username = fields.String()
     generation = fields.String()

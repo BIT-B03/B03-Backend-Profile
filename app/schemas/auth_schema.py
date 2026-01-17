@@ -4,6 +4,7 @@ from marshmallow import fields
 class RegisterResponseSchema(ma.Schema):
     message = fields.String()
     user_id = fields.String(allow_none=True)
+    hashed_id = fields.String(allow_none=True)
 
 class LogoutResponseSchema(ma.Schema):
     message = fields.String()

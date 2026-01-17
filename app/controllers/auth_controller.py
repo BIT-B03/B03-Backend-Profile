@@ -9,6 +9,7 @@ from flask import current_app
 import os
 from app.schemas.auth_schema import RegisterResponseSchema, LoginResponseSchema, LogoutResponseSchema
 from app.models.setting_model import AppSetting
+from app.utils.id_hash import encode_id
 
 def register_controller():
     name = request.form.get('name')
@@ -57,7 +58,11 @@ def register_controller():
     db.session.add(applicant)
     try:
         db.session.commit()
-        payload = {'message': 'Pendaftaran berhasil! Menunggu konfirmasi admin.', 'user_id': str(applicant.id)}
+        payload = {
+            'message': 'Pendaftaran berhasil! Menunggu konfirmasi admin.',
+            'user_id': str(applicant.id),
+            'hashed_id': encode_id(applicant.id)
+        }
         data = RegisterResponseSchema().dump(payload)
         return jsonify(data), 201
     except Exception as e:
