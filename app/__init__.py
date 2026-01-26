@@ -9,12 +9,10 @@ def create_app():
     # Import semua blueprint yang diperlukan (legacy + tambahan hybrid)
     from .routes.admin_routes import admin_bp              
     from .routes.auth_routes import auth_bp               
-    from .routes.user_routes import (
-        user_bp, 
-        user_public_bp)   
+    from .routes.user_routes import user_bp   
     from .routes.project_routes import (
         project_public_bp,
-        project_admin_bp,
+        project_bp,
     )
 
     load_dotenv()
@@ -31,9 +29,8 @@ def create_app():
     app.register_blueprint(admin_bp, url_prefix='/api/admin')      
     app.register_blueprint(auth_bp, url_prefix='/api/auth')        
     app.register_blueprint(user_bp, url_prefix='/api/user')        
-    app.register_blueprint(project_admin_bp, url_prefix='/api/admin') 
+    app.register_blueprint(project_bp, url_prefix='/api/project') 
     app.register_blueprint(project_public_bp, url_prefix='/api/projectPublic') 
-    app.register_blueprint(user_public_bp, url_prefix='/api/userPublic')
 
     with app.app_context():
         uploads_path = os.path.join(app.static_folder, 'uploads', 'avatars')
