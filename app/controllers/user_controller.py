@@ -138,6 +138,8 @@ def update_my_profile_controller():
                 if field == 'avatar_url':
                     incoming = data[field]
                     setattr(user, field, os.path.basename(incoming) if incoming else None)
+                elif field == 'description':
+                    user.deskripsi = data[field]
                 else:
                     setattr(user, field, data[field])
 
