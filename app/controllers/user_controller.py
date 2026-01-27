@@ -2,6 +2,7 @@ from flask import jsonify, request, current_app
 import json
 from flask_jwt_extended import get_jwt_identity
 from app.models.user_model import User
+from app.models.sosmed_model import Sosmed
 from sqlalchemy.orm import joinedload
 from app.utils.auth import jwt_required_custom
 from app.extensions import db
@@ -141,15 +142,21 @@ def update_my_profile_controller():
                     setattr(user, field, data[field])
 
         sosmed_payload = data.get("sosmed")
-        if user.sosmed and sosmed_payload:
+        if sosmed_payload:
             if isinstance(sosmed_payload, str):
                 try:
                     sosmed_payload = json.loads(sosmed_payload)
                 except Exception:
                     sosmed_payload = {}
+            if not isinstance(sosmed_payload, dict):
+                sosmed_payload = {}
+            if not user.sosmed:
+                user.sosmed = Sosmed(user_id=user.id)
+                db.session.add(user.sosmed)
+
             for sm in ["github", "linkedin", "instagram", "facebook", "youtube"]:
-                if sm in (sosmed_payload or {}):
-                    setattr(user.sosmed, sm, sosmed_payload[sm])
+                if sm in sosmed_payload:
+                    setattr(user.sosmed, sm, sosmed_payload.get(sm))
 
         db.session.commit()
         delete_files(old_files_to_delete)
