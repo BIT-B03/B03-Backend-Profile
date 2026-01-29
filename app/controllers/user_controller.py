@@ -18,6 +18,12 @@ user_detail_schema = UserDetailSchema()
 user_detail_public_schema = UserDetailPublicSchema()
 
 
+def get_avatar_dir():
+    project_root = os.path.abspath(os.path.join(current_app.root_path, '..'))
+    avatars_folder = os.path.join(project_root, 'static', 'uploads', 'avatars')
+    os.makedirs(avatars_folder, exist_ok=True)
+    return avatars_folder
+
 # [READ] All Users
 def get_all_users_controller():
     try:
@@ -140,6 +146,11 @@ def update_my_profile_controller():
                     setattr(user, field, os.path.basename(incoming) if incoming else None)
                 elif field == 'description':
                     user.deskripsi = data[field]
+                elif field == 'generation':
+                    try:
+                        user.generation = int(data[field])
+                    except Exception:
+                        return jsonify({"message": "Field 'generation' harus berupa integer"}), 400
                 else:
                     setattr(user, field, data[field])
 

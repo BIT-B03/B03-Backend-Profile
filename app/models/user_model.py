@@ -8,7 +8,7 @@ class User(db.Model):
     name = db.Column(db.String(100), nullable=False)
     username = db.Column(db.String(80), unique=True, nullable=False)
     password = db.Column(db.String(200), nullable=False)
-    generation = db.Column(db.String(50), nullable=False)
+    generation = db.Column(db.Integer, nullable=False)
     bio = db.Column(db.Text)
     deskripsi = db.Column(db.Text, nullable=True)
     email = db.Column(db.String(120), unique=True, nullable=False)

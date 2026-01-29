@@ -7,4 +7,4 @@ class PelamarRetentionSchema(ma.Schema):
 
 
 class DefaultGenerationSchema(ma.Schema):
-    generation = fields.String(required=True, validate=validate.Length(min=1, max=50))
+    generation = fields.Integer(required=True)

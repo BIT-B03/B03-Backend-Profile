@@ -189,13 +189,13 @@ def set_default_generation_controller():
     data = request.get_json()
     if not data:
         return jsonify({'error': 'No input data provided'}), 400
-
     schema = DefaultGenerationSchema()
     errors = schema.validate(data)
     if errors:
         return jsonify({'error': 'Validation failed', 'detail': errors}), 400
 
-    generation = str(data.get('generation')).strip()
+    generation = int(data.get('generation'))
+
     try:
         AppSetting.set('default_generation', generation)
         db.session.commit()
