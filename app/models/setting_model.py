@@ -4,7 +4,7 @@ class AppSetting(db.Model):
     __tablename__ = 'app_settings'
     id = db.Column(db.Integer, primary_key=True)
     key = db.Column(db.String(128), unique=True, nullable=False)
-    value = db.Column(db.String(256), nullable=False)
+    value = db.Column(db.Integer, nullable=False)
 
     @staticmethod
     def get(key, default=None):
@@ -15,8 +15,8 @@ class AppSetting(db.Model):
     def set(key, value):
         setting = AppSetting.query.filter_by(key=key).first()
         if setting:
-            setting.value = str(value)
+            setting.value = int(value)
         else:
-            setting = AppSetting(key=key, value=str(value))
+            setting = AppSetting(key=key, value=int(value))
             db.session.add(setting)
         return setting

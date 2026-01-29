@@ -6,7 +6,7 @@ from app.utils.id_hash import encode_id
 class UserListSchema(ma.Schema):
     hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     name = fields.String()
-    generation = fields.String()
+    generation = fields.Integer()
     position = fields.String(allow_none=True)
     avatar_url = fields.String(allow_none=True)
 
@@ -24,7 +24,7 @@ class UserDetailSchema(ma.Schema):
     name = fields.String()
     username = fields.String()
     email = fields.Email()
-    generation = fields.String()
+    generation = fields.Integer()
     bio = fields.String(allow_none=True)
     description = fields.String(allow_none=True)
     role = fields.String()
@@ -38,7 +38,7 @@ class UserDetailPublicSchema(ma.Schema):
     name = fields.String()
     username = fields.String()
     email = fields.Email()
-    generation = fields.String()
+    generation = fields.Integer()
     bio = fields.String(allow_none=True)
     description = fields.String(allow_none=True)
     position = fields.String(allow_none=True)
@@ -49,7 +49,7 @@ class UserDetailPublicSchema(ma.Schema):
 class UserAdminListSchema(ma.Schema):
     hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     name = fields.String()
-    generation = fields.String()
+    generation = fields.Integer()
     position = fields.String(allow_none=True)
     avatar_url = fields.String(allow_none=True)
     role = fields.String()

@@ -197,7 +197,7 @@ def set_default_generation_controller():
     generation = int(data.get('generation'))
 
     try:
-        AppSetting.set('default_generation', str(generation))
+        AppSetting.set('default_generation', generation)
         db.session.commit()
         return jsonify({'message': 'Default generation updated', 'generation': generation}), 200
     except Exception as e:

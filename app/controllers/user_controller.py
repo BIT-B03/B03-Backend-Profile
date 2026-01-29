@@ -146,6 +146,11 @@ def update_my_profile_controller():
                     setattr(user, field, os.path.basename(incoming) if incoming else None)
                 elif field == 'description':
                     user.deskripsi = data[field]
+                elif field == 'generation':
+                    try:
+                        user.generation = int(data[field])
+                    except Exception:
+                        return jsonify({"message": "Field 'generation' harus berupa integer"}), 400
                 else:
                     setattr(user, field, data[field])
 
