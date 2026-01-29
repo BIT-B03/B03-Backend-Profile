@@ -18,6 +18,12 @@ user_detail_schema = UserDetailSchema()
 user_detail_public_schema = UserDetailPublicSchema()
 
 
+def get_avatar_dir():
+    project_root = os.path.abspath(os.path.join(current_app.root_path, '..'))
+    avatars_folder = os.path.join(project_root, 'static', 'uploads', 'avatars')
+    os.makedirs(avatars_folder, exist_ok=True)
+    return avatars_folder
+
 # [READ] All Users
 def get_all_users_controller():
     try:

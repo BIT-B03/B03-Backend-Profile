@@ -38,8 +38,10 @@ def _save_upload(subdir, prefix, file_storage):
     project_root = _project_root()
     folder = os.path.join(project_root, 'static', 'uploads', subdir)
     os.makedirs(folder, exist_ok=True)
-    raw = secure_filename(file_storage.filename)
-    filename = f"{prefix}_{int(time.time())}_{raw}"
+    raw = secure_filename(getattr(file_storage, 'filename', '') or '')
+    _, ext = os.path.splitext(raw)
+    ext = ext.lower()
+    filename = f"{prefix}_{int(time.time())}{ext}"
     abs_path = os.path.join(folder, filename)
     file_storage.save(abs_path)
     url_path = f"/static/uploads/{subdir}/{filename}"
