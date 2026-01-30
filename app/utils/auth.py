@@ -1,12 +1,9 @@
 from functools import wraps
 from flask import jsonify
 from flask_jwt_extended import verify_jwt_in_request, get_jwt
+import hashlib
 
 def jwt_required_custom(fn=None, *, fresh=False, optional=False, refresh=False, locations=None):
-    """
-    Decorator kustom untuk memverifikasi JWT. 
-    Memberikan pesan error yang lebih spesifik jika token tidak valid atau hilang.
-    """
     def decorator(inner_fn):
         @wraps(inner_fn)
         def wrapper(*args, **kwargs):
@@ -21,13 +18,9 @@ def jwt_required_custom(fn=None, *, fresh=False, optional=False, refresh=False, 
     return decorator
 
 def role_required(*roles):
-    """
-    Decorator untuk memastikan hanya role pengguna tertentu yang dapat mengakses endpoint.
-    """
     def decorator(f):
         @wraps(f)
         def decorated_function(*args, **kwargs):
-            # Memastikan token ada dan valid terlebih dahulu
             try:
                 verify_jwt_in_request()
             except Exception as e:
@@ -39,7 +32,6 @@ def role_required(*roles):
             if not user_role:
                 return jsonify({'success': False, 'message': 'Klaim "role" tidak ditemukan di dalam token.'}), 403
             
-            # Hanya role yang disebutkan yang bisa akses
             if user_role in roles:
                 return f(*args, **kwargs)
             
@@ -48,10 +40,6 @@ def role_required(*roles):
     return decorator
 
 def position_required(*positions):
-    """
-    Decorator untuk memastikan hanya posisi tertentu yang dapat mengakses endpoint.
-    Memeriksa klaim JWT "position".
-    """
     def decorator(f):
         @wraps(f)
         def decorated_function(*args, **kwargs):
@@ -74,10 +62,6 @@ def position_required(*positions):
     return decorator
 
 def role_and_position_required(roles=None, positions=None):
-    """
-    Validator akses ketat: izinkan HANYA jika ROLE termasuk `roles` DAN POSITION termasuk `positions`.
-    Cocok untuk aksi yang perlu hak global dan peran fungsional sekaligus.
-    """
     roles = set(roles or [])
     positions = set(positions or [])
 
@@ -110,10 +94,6 @@ def role_and_position_required(roles=None, positions=None):
     return decorator
 
 def role_or_position_required(roles=None, positions=None):
-    """
-    Validator akses fleksibel: izinkan jika ROLE termasuk `roles` ATAU POSITION termasuk `positions`.
-    Cocok untuk aksi yang perlu hak global atau peran fungsional.
-    """
     roles = set(roles or [])
     positions = set(positions or [])
 
@@ -145,3 +125,6 @@ def role_or_position_required(roles=None, positions=None):
         return decorated_function
     return decorator
 
+def token_key(token: str) -> str:
+    hasing = hashlib.sha256(token.encode('utf-8')).hexdigest()
+    return f"reset_password_token:{hasing}"

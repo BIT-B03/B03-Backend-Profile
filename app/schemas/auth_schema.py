@@ -16,3 +16,13 @@ class LoginResponseSchema(ma.Schema):
     position = fields.String(allow_none=True)
     name = fields.String(allow_none=True)
     email = fields.Email(allow_none=True)
+
+class ForgotPasswordResponseSchema(ma.Schema):
+    message = fields.String()
+
+class VerifyTokenResponseSchema(ma.Schema):
+    valid = fields.Boolean()
+    message = fields.String()
+
+class ResetPasswordResponseSchema(ma.Schema):
+    message = fields.String()

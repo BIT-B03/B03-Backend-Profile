@@ -19,4 +19,37 @@ class Config:
     SUPERADMIN_NAME = os.getenv('SUPERADMIN_NAME')
     SUPERADMIN_GENERATION = os.getenv('SUPERADMIN_GENERATION')
 
+    # Redis for password reset tokens
+    REDIS_URL = os.getenv('REDIS_URL', 'redis://localhost:6379/0')
+    PASSWORD_RESET_TOKEN_TTL = int(os.getenv('PASSWORD_RESET_TOKEN_TTL', '900'))
+
+    #Password Hashing
+    PASSWORD_RESET_TOKEN_BYTES = int(os.getenv('PASSWORD_RESET_TOKEN_BYTES', '64'))
+
+
+    # Email sending configuration
+    EMAIL_SENDER = os.getenv('EMAIL_SENDER', 'console') 
+    SMTP_HOST = os.getenv('SMTP_HOST', '')
+    SMTP_PORT = int(os.getenv('SMTP_PORT', '587'))
+    SMTP_USERNAME = os.getenv('SMTP_USERNAME', '')
+    SMTP_PASSWORD = os.getenv('SMTP_PASSWORD', '')
+    SMTP_USE_TLS = os.getenv('SMTP_USE_TLS', 'true').lower() in ['1', 'true', 'yes']
+    SMTP_USE_SSL = os.getenv('SMTP_USE_SSL', 'false').lower() in ['1', 'true', 'yes']
+    SMTP_TIMEOUT = int(os.getenv('SMTP_TIMEOUT', '10'))
+    SMTP_DEBUG = int(os.getenv('SMTP_DEBUG', '0'))
+    SMTP_FROM_EMAIL = os.getenv('SMTP_FROM_EMAIL', 'no-reply@example.com')
+    SMTP_FROM_NAME = os.getenv('SMTP_FROM_NAME', 'Community Support')
+
+    # Frontend integration for reset password link
+    RESET_PASSWORD_FRONTEND_URL = os.getenv('RESET_PASSWORD_FRONTEND_URL', '')  
+    API_BASE_URL = os.getenv('API_BASE_URL', '') 
+
     INTERVALS = 86400
+
+    # Forgot-password rate limiting (resend & abuse protection)
+    FP_PER_IP_LIMIT = int(os.getenv('FP_PER_IP_LIMIT', '5'))
+    FP_PER_IP_WINDOW = int(os.getenv('FP_PER_IP_WINDOW', '900'))  # 15 minutes
+    FP_PER_EMAIL_LIMIT = int(os.getenv('FP_PER_EMAIL_LIMIT', '3'))
+    FP_PER_EMAIL_WINDOW = int(os.getenv('FP_PER_EMAIL_WINDOW', '900'))  # 15 minutes
+    FP_PER_EMAIL_DAILY_LIMIT = int(os.getenv('FP_PER_EMAIL_DAILY_LIMIT', '10'))
+    FP_EMAIL_COOLDOWN_SECONDS = int(os.getenv('FP_EMAIL_COOLDOWN_SECONDS', '60'))
