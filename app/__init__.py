@@ -1,12 +1,11 @@
 from flask import Flask
 import os
 from dotenv import load_dotenv
-from app.extensions import db, migrate, ma, jwt, scheduler
+from app.extensions import db, migrate, ma, jwt, scheduler, redis_client as _redis_client
 from app.utils.cleanup import cleanup_confirmed_applicants
 from datetime import datetime, timedelta
 
 def create_app():
-    # Import semua blueprint yang diperlukan (legacy + tambahan hybrid)
     from .routes.admin_routes import admin_bp              
     from .routes.auth_routes import auth_bp               
     from .routes.user_routes import user_bp, user_public_bp   
@@ -22,6 +21,15 @@ def create_app():
     migrate.init_app(app, db)
     ma.init_app(app)
     jwt.init_app(app)
+
+    # Initialize Redis client for token storage (if redis is available)
+    try:
+        from redis import Redis
+        redis_instance = Redis.from_url(app.config.get('REDIS_URL'))
+        from app import extensions as _ext
+        _ext.redis_client = redis_instance
+    except Exception:
+        pass
 
     app.register_blueprint(admin_bp, url_prefix='/api/admin')      
     app.register_blueprint(auth_bp, url_prefix='/api/auth')        

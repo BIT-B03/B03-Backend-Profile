@@ -59,7 +59,6 @@ def get_user_detail_controller(user_id):
         if hasattr(user, 'deskripsi') and not hasattr(user, 'description'):
             setattr(user, 'description', user.deskripsi)
 
-        # Gunakan schema public (tanpa role) untuk pengunjung
         return jsonify({
             "message": "Data user berhasil diambil",
             "data": user_detail_public_schema.dump(user)
