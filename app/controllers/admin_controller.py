@@ -13,6 +13,7 @@ from app.schemas.setting_schema import PelamarRetentionSchema, DefaultGeneration
 from app.utils.id_hash import encode_id
 from datetime import datetime, timedelta
 from flask_jwt_extended import get_jwt
+from app.utils.email_service import get_email_service
 
 # Validator 
 ROLE_ALLOWED = {"user", "admin", "superuser"}
@@ -60,6 +61,11 @@ def confirm_pelamar_controller(id_pelamar):
     db.session.delete(pelamar)
     try:
         db.session.commit()
+        try:
+            svc = get_email_service()
+            svc.send_application_accepted(user.email, user.name)
+        except Exception:
+            pass
         return jsonify({'message': 'Pendaftar berhasil diterima.', 'user_id': str(user.id), 'hashed_id': encode_id(user.id)}), 200
     except IntegrityError as ie:
         db.session.rollback()
@@ -73,6 +79,11 @@ def reject_pelamar_controller(id_pelamar):
     try:
         pelamar.status = 'rejected'
         db.session.commit()
+        try:
+            svc = get_email_service()
+            svc.send_application_rejected(pelamar.email, pelamar.name)
+        except Exception:
+            pass
         return jsonify({'message': 'Status pendaftar berhasil diubah menjadi rejected.'}), 200
     except Exception as e:
         db.session.rollback()

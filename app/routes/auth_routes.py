@@ -7,7 +7,7 @@ from app.controllers.auth_controller import (
     forgot_password_controller,
     verify_reset_token_controller,
     reset_password_controller,
-    testsendemail_controller,
+    preview_email_controller,
 )
 from app.utils.auth import jwt_required_custom, role_required
 
@@ -39,7 +39,6 @@ def verify_reset_token():
 def reset_password():
     return reset_password_controller()
 
-# debug iki bree, ngkok di hapuss
-@auth_bp.route('/test-send-email', methods=['POST'])
-def test_send_email():
-    return testsendemail_controller()
+@auth_bp.route('/debug/email-preview', methods=['GET']) # debug email preview route, ngkok production kudu dihapus
+def email_preview():
+    return preview_email_controller()

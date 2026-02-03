@@ -1,4 +1,4 @@
-from flask import request, jsonify, current_app
+from flask import request, jsonify, current_app, Response, abort
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from app.models.pelamar_model import Pelamar
@@ -17,7 +17,12 @@ from app.schemas.auth_schema import (
 )
 from app.models.setting_model import AppSetting
 from app.utils.id_hash import encode_id
-from app.utils.email_service import ConsoleEmailService, SMTPEmailService
+from app.utils.email_service import (
+    get_email_service,
+    compose_reset_password_email,
+    compose_application_accepted_email,
+    compose_application_rejected_email,
+)
 from app import extensions as ext
 import secrets
 from app.utils.rate_limit import (
@@ -217,11 +222,7 @@ def forgot_password_controller():
             ttl = current_app.config.get('PASSWORD_RESET_TOKEN_TTL', 900)
             ext.redis_client.setex(key, ttl, email)
             reset_link = _build_reset_link(token)
-            provider = current_app.config.get('EMAIL_SENDER', 'console').lower()
-            if provider == 'smtp':
-                SMTPEmailService().send_reset_password(email, reset_link)
-            else:
-                ConsoleEmailService().send_reset_password(email, reset_link)
+            get_email_service().send_reset_password(email, reset_link)
         except Exception as e:
             current_app.logger.error('Failed to set token in Redis: %s', str(e))
 
@@ -286,55 +287,35 @@ def reset_password_controller():
         current_app.logger.error('Reset password error: %s', str(e))
         return jsonify({'error': 'Terjadi kesalahan saat reset password.'}), 500
 
-def testsendemail_controller():
-    data = request.get_json() or {}
-    email = data.get('email')
-    if not email or '@' not in email:
-        payload = {'message': 'Permintaan reset password telah kami terima. Silakan periksa email Anda dalam beberapa menit.'}
-        return jsonify(payload), 200
+def preview_email_controller(): # debug email preview ae iki
+    if not (current_app.debug or current_app.config.get('ENABLE_EMAIL_DEBUG_ROUTES')):
+        abort(404)
 
-    # Apply light rate limiting to avoid abuse
-    if ext.redis_client is not None:
-        rl_cfg = {
-            'per_ip_limit': int(current_app.config.get('FP_PER_IP_LIMIT', 10)),
-            'per_ip_window': int(current_app.config.get('FP_PER_IP_WINDOW', 900)),
-            'per_email_limit': int(current_app.config.get('FP_PER_EMAIL_LIMIT', 3)),
-            'per_email_window': int(current_app.config.get('FP_PER_EMAIL_WINDOW', 900)),
-            'per_email_daily_limit': int(current_app.config.get('FP_PER_EMAIL_DAILY_LIMIT', 10)),
-            'cooldown_seconds': int(current_app.config.get('FP_EMAIL_COOLDOWN_SECONDS', 60)),
-        }
+    kind = (request.args.get('type') or 'reset').strip().lower()
+    fmt = (request.args.get('format') or 'html').strip().lower()
 
-        client_ip = get_client_ip(request)
-        ip_id = ip_key_id(client_ip)
-        email_id = email_key_id(email)
+    name = (request.args.get('name') or 'Pengguna').strip()
+    reason = (request.args.get('reason') or '').strip() or None
 
-        k_ip = f"rl:fp:ip:{ip_id}"
-        k_email = f"rl:fp:email:{email_id}"
-        k_email_day = f"rl:fp:email:day:{email_id}"
-        k_email_cool = f"rl:fp:cool:{email_id}"
+    if kind == 'reset':
+        token = _generate_secure_token()
+        link = _build_reset_link(token)
+        subject, text, html = compose_reset_password_email(link)
+    elif kind == 'accepted':
+        subject, text, html = compose_application_accepted_email(name)
+    elif kind == 'rejected':
+        subject, text, html = compose_application_rejected_email(name, reason)
+    else:
+        return jsonify({'error': 'Invalid type', 'allowed': ['reset', 'accepted', 'rejected']}), 400
 
-        ok, ttl = acquire_cooldown(ext.redis_client, k_email_cool, rl_cfg['cooldown_seconds'])
-        if not ok:
-            return jsonify({'message': f'Terlalu sering meminta reset. Coba lagi dalam {ttl} detik.'}), 429
+    if fmt == 'text':
+        return Response(text, mimetype='text/plain')
 
-        ok, ttl = allow_window(ext.redis_client, k_ip, rl_cfg['per_ip_limit'], rl_cfg['per_ip_window'])
-        if not ok:
-            return jsonify({'message': f'Terlalu banyak permintaan dari IP Anda. Coba lagi dalam {ttl} detik.'}), 429
-
-        ok, ttl = allow_window(ext.redis_client, k_email, rl_cfg['per_email_limit'], rl_cfg['per_email_window'])
-        if not ok:
-            return jsonify({'message': f'Terlalu banyak permintaan reset untuk email ini. Coba lagi dalam {ttl} detik.'}), 429
-
-        ok, ttl = allow_window(ext.redis_client, k_email_day, rl_cfg['per_email_daily_limit'], 86400)
-        if not ok:
-            return jsonify({'message': 'Batas harian permintaan reset untuk email ini telah tercapai. Coba lagi besok.'}), 429
-
-    token = _generate_secure_token()
-    reset_link = _build_reset_link(token)
-
-    try:
-        SMTPEmailService().send_reset_password(email, reset_link)
-    except Exception:
-        current_app.logger.error('Test SMTP send failed')
-    payload = {'message': 'Jika email terdaftar, kami telah mengirimkan instruksi reset password.'}
-    return jsonify(payload), 200
+    preview = (
+        "<div style='max-width:720px;margin:16px auto;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial;'>"
+        "<div style='color:#111827;font-weight:700;font-size:14px;margin:0 0 10px 0;'>Email Preview</div>"
+        f"<div style='color:#374151;font-size:13px;margin:0 0 14px 0;'><b>Subject:</b> {subject}</div>"
+        "</div>"
+        + html
+    )
+    return Response(preview, mimetype='text/html')
