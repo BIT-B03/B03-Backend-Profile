@@ -1,6 +1,6 @@
 import os
 import json
-import time
+import uuid
 from flask import current_app
 from werkzeug.utils import secure_filename
 
@@ -41,7 +41,8 @@ def _save_upload(subdir, prefix, file_storage):
     raw = secure_filename(getattr(file_storage, 'filename', '') or '')
     _, ext = os.path.splitext(raw)
     ext = ext.lower()
-    filename = f"{prefix}_{int(time.time())}{ext}"
+    uid = uuid.uuid4().hex
+    filename = f"{prefix}_{uid}{ext}"
     abs_path = os.path.join(folder, filename)
     file_storage.save(abs_path)
     url_path = f"/static/uploads/{subdir}/{filename}"
