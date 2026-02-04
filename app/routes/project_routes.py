@@ -1,6 +1,8 @@
-from flask import Blueprint
+from flask import Blueprint, send_from_directory
 from app.utils.auth import jwt_required_custom, role_required
 from app.controllers.project_controller import (
+    get_previews_dir,
+    get_thumbnails_dir,
     manage_projects_controller,
     get_project_by_id_controller,
     create_project_controller,
@@ -26,6 +28,14 @@ def public_project_detail(id_hash):
     except Exception:
         return jsonify({"message": "Invalid or tampered ID"}), 400
     return get_project_by_id_controller(project_id)
+
+@project_public_bp.route('/previews/<path:filename>', methods=['GET'])
+def get_public_project_previews(filename):
+    return send_from_directory(get_previews_dir(), filename, as_attachment=False)
+
+@project_public_bp.route('/thumbnails/<path:filename>', methods=['GET'])
+def get_public_project_thumbnails(filename):
+    return send_from_directory(get_thumbnails_dir(), filename, as_attachment=False)
 
 # project endpoints
 @project_bp.route('/projects', methods=['GET'])
