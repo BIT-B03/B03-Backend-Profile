@@ -1,4 +1,4 @@
-from flask import jsonify, request
+from flask import current_app, jsonify, request
 import os
 from app.models.project_model import Project
 from app.models.user_model import User
@@ -9,6 +9,18 @@ from app.schemas.project_schema import ProjectListSchema, ProjectDetailSchema
 from app.models.project_preview_model import ProjectPreview
 from app.utils.id_hash import encode_id
 from app.utils.file_ops import _normalize_contributors, _save_upload, delete_files, save_preview_files, resolve_thumbnail_abs, resolve_preview_abs, parse_request_data
+
+def get_previews_dir():
+    project_root = os.path.abspath(os.path.join(current_app.root_path, '..'))
+    previews_folder = os.path.join(project_root, 'static', 'uploads', 'previews')
+    os.makedirs(previews_folder, exist_ok=True)
+    return previews_folder
+
+def get_thumbnails_dir():
+    project_root = os.path.abspath(os.path.join(current_app.root_path, '..'))
+    thumbnails_folder = os.path.join(project_root, 'static', 'uploads', 'thumbnails')
+    os.makedirs(thumbnails_folder, exist_ok=True)
+    return thumbnails_folder
 
 # [CREATE] New Project
 def create_project_controller():
