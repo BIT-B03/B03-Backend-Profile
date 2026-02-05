@@ -21,11 +21,7 @@ def _normalize_contributors(value):
                 parsed = [s]
         else:
             parsed = list(value)
-        # to ints
-        result = []
-        for item in parsed:
-            result.append(int(item))
-        return result
+        return [str(item) for item in parsed]
     except Exception:
         return None
 
