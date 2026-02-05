@@ -5,9 +5,10 @@ from app.models.user_model import User
 from app.models.contributors_model import Contributor
 from app.extensions import db
 from sqlalchemy.orm import joinedload
-from app.schemas.project_schema import ProjectListSchema, ProjectDetailSchema
+from app.schemas.project_schema import ProjectListSchema, ProjectDetailSchema, ProjectCreateSchema, ProjectEditSchema
+from marshmallow import ValidationError
 from app.models.project_preview_model import ProjectPreview
-from app.utils.id_hash import encode_id
+from app.utils.id_hash import encode_id, decode_id
 from app.utils.file_ops import _normalize_contributors, _save_upload, delete_files, save_preview_files, resolve_thumbnail_abs, resolve_preview_abs, parse_request_data
 
 def get_previews_dir():
@@ -29,7 +30,6 @@ def create_project_controller():
             return jsonify({"message": "Method Not Allowed"}), 405
 
         data = parse_request_data(request)
-
         saved_files = []
 
         if not data or 'title' not in data:
@@ -37,25 +37,49 @@ def create_project_controller():
         if not data.get('created_by'):
             return jsonify({"message": "Project harus memiliki user pembuat."}), 400
 
-        user = User.query.get(data['created_by'])
+        creator_id = decode_id(data['created_by'])
+        user = User.query.get(creator_id)
         if not user:
-            return jsonify({"message": f"User dengan id {data['created_by']} tidak ditemukan"}), 404
+            return jsonify({"message": f"User dengan id {creator_id} tidak ditemukan"}), 404
 
         contributors_raw = data.get('contributors')
-        contributors = _normalize_contributors(contributors_raw)
-        if contributors is None:
+        contributors_norm = _normalize_contributors(contributors_raw)
+        if contributors_norm is None:
             return jsonify({"message": "Field 'contributors' harus berupa list atau string yang dapat diparse."}), 400
 
-        if len(contributors) == 0:
+        contributors_decoded = []
+        for h in contributors_norm:
+            try:
+                contributors_decoded.append(decode_id(h))
+            except Exception:
+                return jsonify({"message": f"User dengan id {h} tidak valid sebagai kontributor (invalid hashed_id)."}), 400
+
+        if not contributors_decoded:
             return jsonify({"message": "Project harus memiliki minimal 1 kontributor."}), 400
 
+        payload = {
+            'title': data.get('title'),
+            'description': data.get('description'),
+            'short_description': data.get('short_description'),
+            'thumbnail': data.get('thumbnail'),
+            'status': data.get('status'),
+            'created_by': creator_id,
+            'contributors': contributors_decoded,
+        }
+
+        schema = ProjectCreateSchema()
+        try:
+            loaded = schema.load(payload)
+        except ValidationError as err:
+            return jsonify({"message": err.messages}), 400
+
         new_project = Project(
-            title=data['title'],
-            description=data.get('description', ''),
-            short_description=data.get('short_description'),
-            thumbnail=(os.path.basename(data.get('thumbnail')) if data.get('thumbnail') else None),
-            status=data.get('status', 'on_progress'),
-            created_by=data['created_by']
+            title=loaded['title'],
+            description=loaded.get('description', ''),
+            short_description=loaded.get('short_description'),
+            thumbnail=(os.path.basename(loaded.get('thumbnail')) if loaded.get('thumbnail') else None),
+            status=loaded.get('status', 'on_progress'),
+            created_by=creator_id
         )
         db.session.add(new_project)
         db.session.flush()
@@ -66,19 +90,19 @@ def create_project_controller():
             saved_files.append(thumb_path)
             new_project.thumbnail = thumb_filename
 
-        for user_id in contributors:
+        for uid in loaded.get('contributors', []):
             try:
-                uid = int(user_id)
+                check_uid = int(uid)
             except Exception:
                 delete_files(saved_files)
                 db.session.rollback()
-                return jsonify({"message": f"User dengan id {user_id} tidak valid sebagai kontributor"}), 404
-            contributor_user = User.query.get(uid)
+                return jsonify({"message": f"User dengan id {uid} tidak valid sebagai kontributor"}), 404
+            contributor_user = User.query.get(check_uid)
             if not contributor_user:
                 delete_files(saved_files)
                 db.session.rollback()
                 return jsonify({"message": f"User dengan id {uid} tidak ditemukan sebagai kontributor"}), 404
-            contributor = Contributor(project_id=new_project.id, user_id=uid)
+            contributor = Contributor(project_id=new_project.id, user_id=check_uid)
             db.session.add(contributor)
 
         if 'previews' in data:
@@ -186,14 +210,50 @@ def edit_project_controller(project_id):
         if not data:
             return jsonify({"message": "Data tidak ditemukan"}), 400
 
+        processed = {}
         if 'title' in data:
-            project.title = data['title']
+            processed['title'] = data.get('title')
         if 'description' in data:
-            project.description = data['description']
+            processed['description'] = data.get('description')
         if 'short_description' in data:
-            project.short_description = data['short_description']
+            processed['short_description'] = data.get('short_description')
         if 'thumbnail' in data:
-            incoming_thumb = data['thumbnail']
+            processed['thumbnail'] = data.get('thumbnail')
+        if 'status' in data:
+            processed['status'] = data.get('status')
+
+        if 'created_by' in data and data.get('created_by'):
+            try:
+                processed['created_by'] = decode_id(data.get('created_by'))
+            except Exception:
+                return jsonify({"message": "Field 'created_by' harus berupa hashed_id yang valid."}), 400
+
+        if 'contributors' in data:
+            norm = _normalize_contributors(data.get('contributors'))
+            if norm is None:
+                return jsonify({"message": "Field 'contributors' harus berupa list atau string yang dapat diparse."}), 400
+            decoded = []
+            for h in norm:
+                try:
+                    decoded.append(decode_id(h))
+                except Exception:
+                    return jsonify({"message": f"User dengan id {h} tidak valid sebagai kontributor (invalid hashed_id)."}), 400
+            processed['contributors'] = decoded
+
+        schema = ProjectEditSchema()
+        try:
+            loaded = schema.load(processed or {})
+        except ValidationError as err:
+            return jsonify({"message": err.messages}), 400
+
+        if 'title' in loaded:
+            project.title = loaded['title']
+        if 'description' in loaded:
+            project.description = loaded['description']
+        if 'short_description' in loaded:
+            project.short_description = loaded['short_description']
+        if 'thumbnail' in loaded:
+            incoming_thumb = loaded['thumbnail']
             if incoming_thumb:
                 project.thumbnail = os.path.basename(incoming_thumb)
         
@@ -225,14 +285,17 @@ def edit_project_controller(project_id):
             for filename in filenames:
                 db.session.add(ProjectPreview(project_id=project.id, filename=filename))
 
-        if 'status' in data:
-            project.status = data['status']
+        if 'status' in loaded:
+            project.status = loaded['status']
 
-        if 'created_by' in data:
-            creator = User.query.get(data['created_by'])
+        if 'created_by' in loaded:
+            creator_id = loaded.get('created_by')
+            if creator_id is None:
+                return jsonify({"message": "Field 'created_by' harus berupa hashed_id yang valid."}), 400
+            creator = User.query.get(creator_id)
             if not creator:
-                return jsonify({"message": f"User dengan id {data['created_by']} tidak ditemukan sebagai pembuat"}), 404
-            project.created_by = data['created_by']
+                return jsonify({"message": f"User dengan id {creator_id} tidak ditemukan sebagai pembuat"}), 404
+            project.created_by = creator_id
 
         thumbnail_file = request.files.get('thumbnail')
         if thumbnail_file and getattr(thumbnail_file, 'filename', ''):
@@ -243,31 +306,28 @@ def edit_project_controller(project_id):
                 old_files_to_delete.append(old_abs)
             project.thumbnail = fname
 
-        if 'contributors' in data:
-            contributors_raw = data['contributors']
-            contributors = _normalize_contributors(contributors_raw)
-            if contributors is None:
-                return jsonify({"message": "Field 'contributors' harus berupa list atau string yang dapat diparse."}), 400
+        if 'contributors' in loaded:
+            contributors = loaded['contributors']
             if not contributors or len(contributors) == 0:
                 return jsonify({"message": "Project harus memiliki minimal 1 kontributor"}), 400
 
             Contributor.query.filter_by(project_id=project.id).delete()
 
-            for user_id in contributors:
+            for uid in contributors:
                 try:
-                    uid = int(user_id)
+                    check_uid = int(uid)
                 except Exception:
                     delete_files(saved_files)
                     db.session.rollback()
-                    return jsonify({"message": f"User dengan id {user_id} tidak valid sebagai kontributor"}), 404
+                    return jsonify({"message": f"User dengan id {uid} tidak valid sebagai kontributor"}), 404
 
-                contributor_user = User.query.get(uid)
+                contributor_user = User.query.get(check_uid)
                 if not contributor_user:
                     delete_files(saved_files)
                     db.session.rollback()
                     return jsonify({"message": f"User dengan id {uid} tidak ditemukan sebagai kontributor"}), 404
 
-                contributor = Contributor(project_id=project.id, user_id=uid)
+                contributor = Contributor(project_id=project.id, user_id=check_uid)
                 db.session.add(contributor)
 
         db.session.commit()

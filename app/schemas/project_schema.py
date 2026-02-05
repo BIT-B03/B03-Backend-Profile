@@ -3,6 +3,27 @@ from marshmallow import fields
 from .user_schema import UserListSchema
 from app.utils.id_hash import encode_id
 
+
+# Input schema used for create/update requests
+class ProjectCreateSchema(ma.Schema):
+    title = fields.String(required=True)
+    description = fields.String(allow_none=True)
+    short_description = fields.String(allow_none=True)
+    thumbnail = fields.String(allow_none=True)
+    status = fields.String(allow_none=True)
+    created_by = fields.Integer(required=True)
+    contributors = fields.List(fields.Integer(), required=True)
+
+
+class ProjectEditSchema(ma.Schema):
+    title = fields.String()
+    description = fields.String(allow_none=True)
+    short_description = fields.String(allow_none=True)
+    thumbnail = fields.String(allow_none=True)
+    status = fields.String(allow_none=True)
+    created_by = fields.Integer(allow_none=True)
+    contributors = fields.List(fields.Integer())
+
 class ContributorProjectListSchema(UserListSchema):
     class Meta:
         fields = ('hashed_id', 'avatar_url')
