@@ -10,6 +10,7 @@ def create_app():
     from .routes.auth_routes import auth_bp               
     from .routes.user_routes import user_bp, user_public_bp   
     from .routes.project_routes import project_public_bp, project_bp
+    from .routes.statistik_routes import statistik_bp
 
     load_dotenv()
     
@@ -37,6 +38,7 @@ def create_app():
     app.register_blueprint(project_bp, url_prefix='/api/project') 
     app.register_blueprint(project_public_bp, url_prefix='/api/projectPublic')
     app.register_blueprint(user_public_bp, url_prefix='/api/userPublic') 
+    app.register_blueprint(statistik_bp, url_prefix='/api/statistik')
 
     with app.app_context():
         uploads_path = os.path.join(app.static_folder, 'uploads', 'avatars')

@@ -84,7 +84,7 @@ def register_controller():
         db.session.commit()
         payload = {
             'message': 'Pendaftaran berhasil! Menunggu konfirmasi admin.',
-            'user_id': str(applicant.id),
+            'user_id': applicant.id,
             'hashed_id': encode_id(applicant.id)
         }
         data = RegisterResponseSchema().dump(payload)
@@ -111,7 +111,8 @@ def login_controller():
         )
         payload = {
             'access_token': access_token,
-            'user_id': 'superuser',
+            'user_id': None,
+            'hashed_id': None,
             'role': 'superuser',
             'name': current_app.config.get('SUPERADMIN_NAME'),
             'email': current_app.config.get('SUPERADMIN_EMAIL')
@@ -128,7 +129,8 @@ def login_controller():
         access_token = create_access_token(identity=str(user.id), additional_claims=claims)
         payload = {
             'access_token': access_token,
-            'user_id': str(user.id),
+            'user_id': user.id,
+            'hashed_id': encode_id(user.id),
             'role': user.role,
             'position': user.position,
             'name': user.name,

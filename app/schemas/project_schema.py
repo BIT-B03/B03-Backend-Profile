@@ -2,6 +2,7 @@ from app.extensions import ma
 from marshmallow import fields
 from .user_schema import UserListSchema
 from app.utils.id_hash import encode_id
+from app.utils.project_helpers import get_contributor_users
 
 
 # Input schema used for create/update requests
@@ -28,6 +29,11 @@ class ContributorProjectListSchema(UserListSchema):
     class Meta:
         fields = ('hashed_id', 'avatar_url')
 
+
+class UserMiniSchema(UserListSchema):
+    class Meta:
+        fields = ('hashed_id', 'avatar_url', 'name')
+
 class ContributorProjectDetailSchema(UserListSchema):
     class Meta:
         fields = ('hashed_id', 'avatar_url', 'name', 'generation')
@@ -46,7 +52,7 @@ class ProjectListSchema(ma.Schema):
 
     # Menampilkan id dan avatar_url
     def get_contributors_list(self, obj):
-        users = [c.user for c in (obj.contributors or []) if getattr(c, 'user', None)]
+        users = get_contributor_users(obj)
         return ContributorProjectListSchema(many=True).dump(users)
 
 class ProjectDetailSchema(ma.Schema):
@@ -59,5 +65,20 @@ class ProjectDetailSchema(ma.Schema):
 
     # Menampilkan id, avatar_url, name, dan generation
     def get_contributors_detail(self, obj):
-        users = [c.user for c in (obj.contributors or []) if getattr(c, 'user', None)]
+        users = get_contributor_users(obj)
         return ContributorProjectDetailSchema(many=True).dump(users)
+
+
+# Reusable schema for dashboard "recent projects"
+class ProjectRecentSchema(ma.Schema):
+    hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
+    title = fields.String(required=True)
+    status = fields.String(required=True)
+    created_at = fields.DateTime(allow_none=True)
+    creator = fields.Nested(UserMiniSchema, allow_none=True)
+    contributors = fields.Method('get_contributors_detail')
+
+    # Menampilkan id, avatar_url, name, dan generation
+    def get_contributors_detail(self, obj):
+        users = get_contributor_users(obj)
+        return UserMiniSchema(many=True).dump(users)
