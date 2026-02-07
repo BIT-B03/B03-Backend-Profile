@@ -7,6 +7,7 @@ from app.extensions import db
 from sqlalchemy.orm import joinedload
 from app.schemas.project_schema import ProjectListSchema, ProjectDetailSchema, ProjectCreateSchema, ProjectEditSchema
 from marshmallow import ValidationError
+from flask_jwt_extended import get_jwt, get_jwt_identity
 from app.models.project_preview_model import ProjectPreview
 from app.utils.id_hash import encode_id, decode_id
 from app.utils.file_ops import _normalize_contributors, _save_upload, delete_files, save_preview_files, resolve_thumbnail_abs, resolve_preview_abs, parse_request_data
@@ -248,6 +249,18 @@ def edit_project_controller(project_id):
         except ValidationError as err:
             return jsonify({"message": err.messages}), 400
 
+        claims = get_jwt()
+        requester_role = claims.get('role')
+        requester_identity = get_jwt_identity()
+
+        if requester_role not in ('admin', 'superuser'):
+            try:
+                requester_id = int(requester_identity)
+            except Exception:
+                return jsonify({"message": "Akses ditolak. Identitas peminta tidak valid."}), 403
+            if requester_id != project.created_by:
+                return jsonify({"message": "Akses ditolak. Hanya pembuat proyek & admin yang dapat mengedit."}), 403
+
         if 'title' in loaded:
             project.title = loaded['title']
         if 'description' in loaded:
@@ -350,6 +363,18 @@ def delete_project_controller(project_id):
         project = Project.query.options(joinedload(Project.contributors)).get(project_id)
         if not project:
             return jsonify({"message": f"Proyek dengan ID {project_id} tidak ditemukan"}), 404
+
+        claims = get_jwt()
+        requester_role = claims.get('role')
+        requester_identity = get_jwt_identity()
+
+        if requester_role not in ('admin', 'superuser'):
+            try:
+                requester_id = int(requester_identity)
+            except Exception:
+                return jsonify({"message": "Akses ditolak. Identitas peminta tidak valid."}), 403
+            if requester_id != project.created_by:
+                return jsonify({"message": "Akses ditolak. Hanya pembuat proyek & admin yang dapat menghapus."}), 403
 
         files_to_delete = []
 

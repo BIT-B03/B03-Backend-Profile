@@ -49,6 +49,7 @@ class ProjectListSchema(ma.Schema):
     short_description = fields.String(allow_none=True)
     thumbnail = fields.String()
     contributors = fields.Method('get_contributors_list')
+    creator = fields.Nested(UserListSchema, allow_none=True)
 
     # Menampilkan id dan avatar_url
     def get_contributors_list(self, obj):
