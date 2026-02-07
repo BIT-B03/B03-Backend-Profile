@@ -1,5 +1,6 @@
 from flask import jsonify
 from flask_jwt_extended import get_jwt_identity
+from sqlalchemy import or_
 from sqlalchemy.orm import joinedload
 
 from app.models.project_model import Project
@@ -67,6 +68,12 @@ def get_my_dashboard_stats_controller():
             .options(
                 joinedload(Project.creator),
                 joinedload(Project.contributors).joinedload(Contributor.user),
+            )
+            .filter(
+                or_(
+                    Project.created_by == user_id,
+                    Project.contributors.any(Contributor.user_id == user_id),
+                )
             )
             .order_by(Project.created_at.desc())
             .limit(10)
