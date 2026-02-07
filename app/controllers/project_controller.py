@@ -149,7 +149,8 @@ def manage_projects_controller():
             return jsonify({"message": "Method Not Allowed"}), 405
 
         projects = Project.query.options(
-            joinedload(Project.contributors).joinedload(Contributor.user)
+            joinedload(Project.contributors).joinedload(Contributor.user),
+            joinedload(Project.creator)
         ).order_by(Project.id.desc()).all()
 
         if not projects:
@@ -175,7 +176,8 @@ def get_project_by_id_controller(project_id):
             return jsonify({"message": "Method Not Allowed"}), 405
 
         project = Project.query.options(
-            joinedload(Project.contributors).joinedload(Contributor.user)
+            joinedload(Project.contributors).joinedload(Contributor.user),
+            joinedload(Project.creator)
         ).get(project_id)
 
         if not project:

@@ -1,6 +1,6 @@
 from app.extensions import db
 from datetime import datetime
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, backref
 
 class Project(db.Model):
     __tablename__ = 'projects'
@@ -10,6 +10,7 @@ class Project(db.Model):
     description = db.Column(db.Text)
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    creator = relationship('User', foreign_keys=[created_by], backref=backref('created_projects', lazy=True), lazy=True)
     short_description = db.Column(db.Text, nullable=True)
     thumbnail = db.Column(db.String(255), default=False)
     

@@ -52,6 +52,7 @@ class ProjectListSchema(ma.Schema):
 class ProjectDetailSchema(ma.Schema):
     hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     title = fields.String()
+    creator = fields.Nested(UserListSchema, allow_none=True)
     preview = fields.Nested(ProjectPreviewSchema, many=True)
     description = fields.String(allow_none=True)
     contributors = fields.Method('get_contributors_detail')
