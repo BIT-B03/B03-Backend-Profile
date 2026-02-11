@@ -53,3 +53,11 @@ class UserAdminListSchema(ma.Schema):
     position = fields.String(allow_none=True)
     avatar_url = fields.String(allow_none=True)
     role = fields.String()
+
+class UserUpdateSchema(ma.Schema):
+    name = fields.String()
+    username = fields.String()
+    email = fields.Email()
+    bio = fields.String(allow_none=True)
+    description = fields.String(allow_none=True)
+    sosmed = ma.Nested(SosmedSchema, allow_none=True)
