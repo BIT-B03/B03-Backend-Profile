@@ -7,10 +7,11 @@ from sqlalchemy.orm import joinedload
 from app.utils.auth import jwt_required_custom
 from app.extensions import db
 from werkzeug.utils import secure_filename
-from app.utils.file_ops import _resolve_static_abs, delete_files
+from app.utils.file_ops import _resolve_static_abs, delete_files, _save_upload
 import os
 import time
-from app.schemas.user_schema import UserListSchema, UserDetailSchema, UserDetailPublicSchema
+from app.schemas.user_schema import ( UserListSchema, UserDetailSchema, UserDetailPublicSchema, UserUpdateSchema)
+from marshmallow import EXCLUDE
 
 # Inisialisasi schema
 user_list_schema = UserListSchema(many=True)
@@ -112,6 +113,15 @@ def update_my_profile_controller():
         if data is None:
             data = request.form.to_dict() or {}
 
+        schema = UserUpdateSchema(unknown=EXCLUDE)
+        errors = schema.validate(data)
+        if errors:
+            return jsonify({"message": "Validation failed", "detail": errors}), 400
+        clean_data = schema.load(data)
+
+        if 'avatar_url' in data and not request.files.get('avatar_url'):
+            return jsonify({"message": "Field 'avatar_url' hanya menerima file upload"}), 400
+
         avatar_file = request.files.get('avatar_url')
         if avatar_file:
             filename_raw = secure_filename(avatar_file.filename)
@@ -121,39 +131,24 @@ def update_my_profile_controller():
             if ext not in allowed_ext:
                 return jsonify({"message": "Tipe file avatar tidak didukung."}), 400
 
-            project_root = os.path.abspath(os.path.join(current_app.root_path, '..'))
-            avatars_folder = os.path.join(project_root, 'static', 'uploads', 'avatars')
-            os.makedirs(avatars_folder, exist_ok=True)
-            timestamp = int(time.time())
-            filename = f"{user.id}_{timestamp}{ext}"
-            save_path = os.path.join(avatars_folder, filename)
-            avatar_file.save(save_path)
-            saved_files.append(save_path)
+            abs_path, url_path, filename = _save_upload('avatars', str(user.id), avatar_file)
+            saved_files.append(abs_path)
             old_avatar = getattr(user, 'avatar_url', None)
             if isinstance(old_avatar, str) and old_avatar:
                 old_basename = os.path.basename(old_avatar) if old_avatar.startswith('/static/uploads/avatars/') else old_avatar
                 old_abs = _resolve_static_abs(f"/static/uploads/avatars/{old_basename}")
                 if old_abs:
                     old_files_to_delete.append(old_abs)
-            # Store only the filename in DB
             user.avatar_url = filename
 
-        for field in ["name", "username", "email", "generation", "bio", "description", "position", "avatar_url"]:
-            if field in data and not (field == 'avatar_url' and avatar_file):
-                if field == 'avatar_url':
-                    incoming = data[field]
-                    setattr(user, field, os.path.basename(incoming) if incoming else None)
-                elif field == 'description':
-                    user.deskripsi = data[field]
-                elif field == 'generation':
-                    try:
-                        user.generation = int(data[field])
-                    except Exception:
-                        return jsonify({"message": "Field 'generation' harus berupa integer"}), 400
+        for field in ["name", "username", "email", "bio", "description"]:
+            if field in clean_data:
+                if field == 'description':
+                    user.deskripsi = clean_data[field]
                 else:
-                    setattr(user, field, data[field])
+                    setattr(user, field, clean_data[field])
 
-        sosmed_payload = data.get("sosmed")
+        sosmed_payload = clean_data.get("sosmed")
         if sosmed_payload:
             if isinstance(sosmed_payload, str):
                 try:
