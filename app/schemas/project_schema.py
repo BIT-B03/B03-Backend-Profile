@@ -36,7 +36,7 @@ class UserMiniSchema(UserListSchema):
 
 class ContributorProjectDetailSchema(UserListSchema):
     class Meta:
-        fields = ('hashed_id', 'avatar_url', 'name', 'generation')
+        fields = ('hashed_id', 'avatar_url', 'name', 'generation', 'position')
 
 class ProjectPreviewSchema(ma.Schema):
     hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
@@ -59,6 +59,7 @@ class ProjectListSchema(ma.Schema):
 class ProjectDetailSchema(ma.Schema):
     hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     title = fields.String()
+    status = fields.String()
     creator = fields.Nested(UserListSchema, allow_none=True)
     preview = fields.Nested(ProjectPreviewSchema, many=True)
     description = fields.String(allow_none=True)
