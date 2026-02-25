@@ -12,7 +12,7 @@ class User(db.Model):
     bio = db.Column(db.Text)
     deskripsi = db.Column(db.Text, nullable=True)
     email = db.Column(db.String(120), unique=True, nullable=False)
-    role = db.Column(db.Enum('admin', 'user', 'superadmin', name='user_role_enum'),nullable=False,default='user',server_default='user')
+    role = db.Column(db.Enum('admin', 'user', 'superuser', name='user_role_enum'),nullable=False,default='user',server_default='user')
     position = db.Column(db.Enum('Mentor', 'Coordinator', 'Co-coordinator', 'Members', name='position_enum'),nullable=True, default='Members', server_default='Members')
     avatar_url = db.Column(db.String(255))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)

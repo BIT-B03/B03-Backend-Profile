@@ -61,3 +61,12 @@ class UserUpdateSchema(ma.Schema):
     bio = fields.String(allow_none=True)
     description = fields.String(allow_none=True)
     sosmed = ma.Nested(SosmedSchema, allow_none=True)
+
+class AdminUserUpdateSchema(ma.Schema):
+    name = fields.String()
+    username = fields.String()
+    email = fields.Email()
+    generation = fields.Integer()
+    bio = fields.String(allow_none=True)
+    description = fields.String(allow_none=True)
+    avatar_url = fields.String(allow_none=True)
