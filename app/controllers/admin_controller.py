@@ -6,7 +6,7 @@ from app.models.pelamar_model import Pelamar
 from app.extensions import db
 from sqlalchemy.orm import joinedload
 from app.schemas.pelamar_schema import PelamarListSchema
-from app.schemas.user_schema import UserAdminListSchema, UserDetailSchema
+from app.schemas.user_schema import UserAdminListSchema, UserDetailSchema, AdminUserUpdateSchema
 from app.models.setting_model import AppSetting
 from app.schemas.setting_schema import PelamarRetentionSchema
 from app.schemas.setting_schema import PelamarRetentionSchema, DefaultGenerationSchema
@@ -14,6 +14,7 @@ from app.utils.id_hash import encode_id
 from datetime import datetime, timedelta
 from flask_jwt_extended import get_jwt
 from app.utils.email_service import get_email_service
+from marshmallow import ValidationError, EXCLUDE
 
 # Validator 
 ROLE_ALLOWED = {"user", "admin", "superuser"}
@@ -90,7 +91,7 @@ def reject_pelamar_controller(id_pelamar):
         return jsonify({'error': f'Gagal reject: {e}'}), 500
 
 def manage_members_controller():
-    members = User.query.filter(User.role != 'superadmin').order_by(User.generation, User.name).all()
+    members = User.query.filter(User.role != 'superuser').order_by(User.generation, User.name).all()
     data = UserAdminListSchema(many=True).dump(members)
     return jsonify(data)
 
@@ -126,18 +127,23 @@ def update_members_controller(user_id):
         return jsonify({'error': 'Position tidak valid.', 'allowed': sorted(list(POSITION_ALLOWED))}), 400
 
     if requester_role == 'superuser':
+        try:
+            schema = AdminUserUpdateSchema(unknown=EXCLUDE)
+            payload = schema.load(data or {})
+        except ValidationError as err:
+            return jsonify({'error': 'Validation failed', 'detail': err.messages}), 400
+
         new_role = role_canonical
         new_position = position_canonical
 
         if user.role == 'superuser' and new_role:
             return jsonify({'error': 'Tidak dapat mengubah role pengguna superuser.'}), 403
 
-        updatable_fields = [
-            'name', 'username', 'email', 'generation', 'bio', 'description', 'avatar_url'
-        ]
-        for field in updatable_fields:
-            if field in data:
-                setattr(user, field, data.get(field))
+        for field, value in payload.items():
+            if field == 'description':
+                setattr(user, 'deskripsi', value)
+            else:
+                setattr(user, field, value)
 
         if new_position is not None:
             user.position = new_position
@@ -152,8 +158,15 @@ def update_members_controller(user_id):
             return jsonify({'error': f'Gagal memperbarui data: {e}'}), 500
 
     elif requester_role == 'admin':
+        try:
+            schema = AdminUserUpdateSchema(unknown=EXCLUDE)
+            payload = schema.load(data or {})
+        except ValidationError as err:
+            return jsonify({'error': 'Validation failed', 'detail': err.messages}), 400
+
         new_role = role_canonical
         new_position = position_canonical
+        new_generation = payload.get('generation')
 
         if user.role == 'superuser':
             return jsonify({'error': 'Admin tidak dapat mengubah data milik superuser.'}), 403
@@ -166,8 +179,11 @@ def update_members_controller(user_id):
         if new_position is not None:
             user.position = new_position
 
-        if new_role is None and new_position is None:
-            return jsonify({'error': 'Tidak ada perubahan yang diajukan. Kirim "role" atau "position".'}), 400
+        if new_generation is not None:
+            user.generation = new_generation
+
+        if new_role is None and new_position is None and new_generation is None:
+            return jsonify({'error': 'Tidak ada perubahan yang diajukan. Kirim "role", "position", atau "generation".'}), 400
 
         try:
             db.session.commit()

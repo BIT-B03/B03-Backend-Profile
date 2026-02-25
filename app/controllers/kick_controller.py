@@ -124,7 +124,7 @@ def approve_kick_request_controller(request_id):
     pos = (position or '').strip().lower()
     if role == 'superuser' or 'mentor' in pos:
         set_mentor = True
-    if role in ('admin', 'superadmin') or 'koordinator' in pos or 'coordinator' in pos:
+    if role in ('admin', 'superuser') or 'koordinator' in pos or 'coordinator' in pos:
         set_koordinator = True
 
     if not (set_mentor or set_koordinator):
@@ -156,8 +156,8 @@ def approve_kick_request_controller(request_id):
                 db.session.commit()
                 return jsonify({'message': 'User tidak ditemukan, request tetap ditandai approved.'}), 200
 
-            # Do not allow deleting top-level superadmin/superuser accounts
-            if getattr(target, 'role', None) in ('superadmin', 'superuser'):
+            # Do not allow deleting top-level superuser accounts
+            if getattr(target, 'role', None) in ('superuser',):
                 kr.status = 'rejected'
                 db.session.commit()
                 return jsonify({'error': 'Tidak diperbolehkan mengeluarkan pengguna dengan hak admin tertinggi.'}), 403
