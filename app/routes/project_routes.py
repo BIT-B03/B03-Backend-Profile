@@ -8,6 +8,7 @@ from app.controllers.project_controller import (
     create_project_controller,
     edit_project_controller,
     delete_project_controller,
+    get_invited_projects_controller,
 )
 
 from app.utils.id_hash import decode_id
@@ -79,3 +80,9 @@ def delete_project(id_hash):
     except Exception:
         return jsonify({"message": "Invalid or tampered ID"}), 400
     return delete_project_controller(project_id)
+
+@project_bp.route('/projects/invited', methods=['GET'])
+@jwt_required_custom
+@role_required('admin', 'superuser', 'user')
+def invited_projects():
+    return get_invited_projects_controller()
