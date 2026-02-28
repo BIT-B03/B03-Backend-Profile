@@ -107,29 +107,42 @@ def create_project_controller():
             db.session.add(contributor)
 
         if 'previews' in data:
-            delete_files(saved_files)
-            db.session.rollback()
-            return jsonify({"message": "Field 'previews' is not accepted. Use 'preview' (string or list) instead."}), 400
-
-        legacy_preview = data.get('preview')
-        if legacy_preview is not None:
-            if isinstance(legacy_preview, list):
-                for fname in legacy_preview:
-                    pp = ProjectPreview(project_id=new_project.id, filename=fname)
-                    db.session.add(pp)
-            elif isinstance(legacy_preview, str):
-                pp = ProjectPreview(project_id=new_project.id, filename=legacy_preview)
-                db.session.add(pp)
-            else:
-                db.session.rollback()
-                return jsonify({"message": "Field 'preview' must be a string or list of strings."}), 400
+            return jsonify({"message": "Field 'previews' is not accepted. Use 'preview' instead."}), 400
 
         preview_files = request.files.getlist('preview')
-        if preview_files:
-            saved_paths, filenames = save_preview_files(new_project.id, preview_files)
-            saved_files.extend(saved_paths)
-            for filename in filenames:
-                db.session.add(ProjectPreview(project_id=new_project.id, filename=filename))
+        existing_previews_raw = data.get('existing_previews')  # JSON string dari frontend
+        has_preview_change = existing_previews_raw is not None or bool(preview_files)
+
+        if has_preview_change:
+            # Parse JSON array filename yang ingin dipertahankan
+            kept_filenames = set()
+            if existing_previews_raw is not None:
+                try:
+                    import json
+                    parsed = json.loads(existing_previews_raw) if isinstance(existing_previews_raw, str) else existing_previews_raw
+                    if isinstance(parsed, list):
+                        kept_filenames = set(f for f in parsed if f)
+                except (ValueError, TypeError):
+                    return jsonify({"message": "Field 'existing_previews' harus berupa JSON array string."}), 400
+
+            # Hapus dari DB + disk yang TIDAK ada di kept_filenames
+            existing_db = ProjectPreview.query.filter_by(project_id=new_project.id).all()
+            for pp in existing_db:
+                fname = getattr(pp, 'filename', None)
+                if not fname:
+                    continue
+                if fname not in kept_filenames:
+                    abs_path = resolve_preview_abs(fname)
+                    if abs_path:
+                        saved_files.append(abs_path)
+                    db.session.delete(pp)
+
+            # Simpan file upload baru
+            if preview_files:
+                saved_paths, filenames = save_preview_files(new_project.id, preview_files)
+                saved_files.extend(saved_paths)
+                for filename in filenames:
+                    db.session.add(ProjectPreview(project_id=new_project.id, filename=filename))
 
         db.session.commit()
         return jsonify({
@@ -149,10 +162,28 @@ def manage_projects_controller():
         if request.method != 'GET':
             return jsonify({"message": "Method Not Allowed"}), 405
 
-        projects = Project.query.options(
+        created_by_hash = request.args.get('created_by')
+        mine_flag = request.args.get('mine')
+
+        q = Project.query.options(
             joinedload(Project.contributors).joinedload(Contributor.user),
             joinedload(Project.creator)
-        ).order_by(Project.id.desc()).all()
+        ).order_by(Project.id.desc())
+
+        if created_by_hash:
+            try:
+                cb_id = decode_id(created_by_hash)
+            except Exception:
+                return jsonify({"message": "Invalid created_by hashed_id"}), 400
+            q = q.filter(Project.created_by == cb_id)
+        elif mine_flag:
+            try:
+                requester_id = int(get_jwt_identity())
+            except Exception:
+                return jsonify({"message": "Endpoint ini hanya untuk user terdaftar."}), 403
+            q = q.filter(Project.created_by == requester_id)
+
+        projects = q.all()
 
         if not projects:
             return jsonify({"message": "Tidak ada data proyek yang ditemukan"}), 404
@@ -273,32 +304,42 @@ def edit_project_controller(project_id):
                 project.thumbnail = os.path.basename(incoming_thumb)
         
         if 'previews' in data:
-            return jsonify({"message": "Field 'previews' is not accepted. Use 'preview' (string or list) instead."}), 400
+            return jsonify({"message": "Field 'previews' is not accepted. Use 'preview' instead."}), 400
 
-        if 'preview' in data or request.files.getlist('preview'):
-            existing = ProjectPreview.query.filter_by(project_id=project.id).all()
-            old_files_to_delete.extend([
-                p for p in (resolve_preview_abs(getattr(pp, 'filename', None)) for pp in existing)
-                if p
-            ])
-            ProjectPreview.query.filter_by(project_id=project.id).delete()
-            legacy_preview = data.get('preview')
-            if legacy_preview is not None:
-                if isinstance(legacy_preview, list):
-                    for fname in legacy_preview:
-                        pp = ProjectPreview(project_id=project.id, filename=fname)
-                        db.session.add(pp)
-                elif isinstance(legacy_preview, str):
-                    pp = ProjectPreview(project_id=project.id, filename=legacy_preview)
-                    db.session.add(pp)
-                else:
-                    return jsonify({"message": "Field 'preview' must be a string or list of strings."}), 400
+        preview_files = request.files.getlist('preview')
+        existing_previews_raw = data.get('existing_previews')  # JSON string dari frontend
+        has_preview_change = existing_previews_raw is not None or bool(preview_files)
 
-            preview_files = request.files.getlist('preview')
-            saved_paths, filenames = save_preview_files(project.id, preview_files)
-            saved_files.extend(saved_paths)
-            for filename in filenames:
-                db.session.add(ProjectPreview(project_id=project.id, filename=filename))
+        if has_preview_change:
+            # Parse JSON array filename yang ingin dipertahankan
+            kept_filenames = set()
+            if existing_previews_raw is not None:
+                try:
+                    import json
+                    parsed = json.loads(existing_previews_raw) if isinstance(existing_previews_raw, str) else existing_previews_raw
+                    if isinstance(parsed, list):
+                        kept_filenames = set(f for f in parsed if f)
+                except (ValueError, TypeError):
+                    return jsonify({"message": "Field 'existing_previews' harus berupa JSON array string."}), 400
+
+            # Hapus dari DB + disk yang TIDAK ada di kept_filenames
+            existing_db = ProjectPreview.query.filter_by(project_id=project.id).all()
+            for pp in existing_db:
+                fname = getattr(pp, 'filename', None)
+                if not fname:
+                    continue
+                if fname not in kept_filenames:
+                    abs_path = resolve_preview_abs(fname)
+                    if abs_path:
+                        old_files_to_delete.append(abs_path)
+                    db.session.delete(pp)
+
+            # Simpan file upload baru
+            if preview_files:
+                saved_paths, filenames = save_preview_files(project.id, preview_files)
+                saved_files.extend(saved_paths)
+                for filename in filenames:
+                    db.session.add(ProjectPreview(project_id=project.id, filename=filename))
 
         if 'status' in loaded:
             project.status = loaded['status']
@@ -398,4 +439,36 @@ def delete_project_controller(project_id):
 
     except Exception as e:
         db.session.rollback()
+        return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
+
+def get_invited_projects_controller():
+    try:
+        if request.method != 'GET':
+            return jsonify({"message": "Method Not Allowed"}), 405
+
+        identity = get_jwt_identity()
+        try:
+            user_id = int(identity)
+        except Exception:
+            return jsonify({"message": "Endpoint ini hanya untuk user terdaftar."}), 403
+
+        projects = Project.query.options(
+            joinedload(Project.contributors).joinedload(Contributor.user),
+            joinedload(Project.creator)
+        ).filter(
+            Project.contributors.any(Contributor.user_id == user_id),
+            Project.created_by != user_id
+        ).order_by(Project.created_at.desc()).all()
+
+        if not projects:
+            return jsonify({"message": "Tidak ada proyek undangan yang ditemukan."}), 404
+
+        schema = ProjectListSchema(many=True)
+        data = schema.dump(projects)
+        return jsonify({
+            "message": "Daftar proyek tempat Anda diundang sebagai kontributor",
+            "count": len(data),
+            "data": data
+        }), 200
+    except Exception as e:
         return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
