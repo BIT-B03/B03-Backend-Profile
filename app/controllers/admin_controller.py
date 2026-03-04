@@ -1,4 +1,5 @@
 from flask import jsonify, request, abort
+import os
 from sqlalchemy.exc import IntegrityError
 from app.models.user_model import User
 from app.models.project_model import Project
@@ -15,6 +16,8 @@ from datetime import datetime, timedelta
 from flask_jwt_extended import get_jwt
 from app.utils.email_service import get_email_service
 from marshmallow import ValidationError, EXCLUDE
+from werkzeug.utils import secure_filename
+from app.utils.file_ops import _save_upload, _resolve_static_abs, delete_files
 
 # Validator 
 ROLE_ALLOWED = {"user", "admin", "superuser"}
@@ -272,3 +275,120 @@ def get_user_by_id_admin_controller(user_id):
 
     except Exception as e:
         return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
+
+
+def create_user_display_controller(user_id):
+    saved_files = []
+    try:
+        if request.method != 'POST':
+            return jsonify({"message": "Permintaan tidak dapat diproses"}), 405
+
+        user = User.query.get(user_id)
+        if not user:
+            return jsonify({"message": "Permintaan tidak dapat diproses"}), 404
+
+        if isinstance(user.display_url, str) and user.display_url:
+            return jsonify({"message": "Permintaan tidak dapat diproses"}), 409
+
+        display_file = request.files.get('display')
+        if not display_file or not getattr(display_file, 'filename', ''):
+            return jsonify({"message": "Permintaan tidak valid"}), 400
+
+        filename_raw = secure_filename(display_file.filename)
+        _, ext = os.path.splitext(filename_raw)
+        ext = ext.lower()
+        allowed_ext = {'.png', '.jpg', '.jpeg', '.gif', '.webp'}
+        if ext not in allowed_ext:
+            return jsonify({"message": "Permintaan tidak valid"}), 400
+
+        abs_path, _url_path, filename = _save_upload('display', str(user.id), display_file)
+        saved_files.append(abs_path)
+        user.display_url = filename
+        db.session.commit()
+        return jsonify({
+            "message": "Permintaan berhasil diproses",
+            "data": UserDetailSchema().dump(user)
+        }), 201
+
+    except Exception as e:
+        delete_files(saved_files)
+        db.session.rollback()
+        return jsonify({"message": "Terjadi kesalahan server"}), 500
+
+
+def update_user_display_controller(user_id):
+    saved_files = []
+    old_files_to_delete = []
+    try:
+        if request.method != 'PUT':
+            return jsonify({"message": "Permintaan tidak dapat diproses"}), 405
+
+        user = User.query.get(user_id)
+        if not user:
+            return jsonify({"message": "Permintaan tidak dapat diproses"}), 404
+
+        display_file = request.files.get('display')
+        if not display_file or not getattr(display_file, 'filename', ''):
+            return jsonify({"message": "Permintaan tidak valid"}), 400
+
+        filename_raw = secure_filename(display_file.filename)
+        _, ext = os.path.splitext(filename_raw)
+        ext = ext.lower()
+        allowed_ext = {'.png', '.jpg', '.jpeg', '.gif', '.webp'}
+        if ext not in allowed_ext:
+            return jsonify({"message": "Permintaan tidak valid"}), 400
+
+        abs_path, _url_path, filename = _save_upload('display', str(user.id), display_file)
+        saved_files.append(abs_path)
+
+        old_display = getattr(user, 'display_url', None)
+        if isinstance(old_display, str) and old_display:
+            old_basename = os.path.basename(old_display) if old_display.startswith('/static/uploads/display/') else old_display
+            old_abs = _resolve_static_abs(f"/static/uploads/display/{old_basename}")
+            if old_abs:
+                old_files_to_delete.append(old_abs)
+
+        user.display_url = filename
+        db.session.commit()
+        delete_files(old_files_to_delete)
+        return jsonify({
+            "message": "Permintaan berhasil diproses",
+            "data": UserDetailSchema().dump(user)
+        }), 200
+
+    except Exception as e:
+        delete_files(saved_files)
+        db.session.rollback()
+        return jsonify({"message": "Terjadi kesalahan server"}), 500
+
+
+def delete_user_display_controller(user_id):
+    old_files_to_delete = []
+    try:
+        if request.method != 'DELETE':
+            return jsonify({"message": "Permintaan tidak dapat diproses"}), 405
+
+        user = User.query.get(user_id)
+        if not user:
+            return jsonify({"message": "Permintaan tidak dapat diproses"}), 404
+
+        old_display = getattr(user, 'display_url', None)
+        if not isinstance(old_display, str) or not old_display:
+            return jsonify({"message": "Permintaan tidak dapat diproses"}), 404
+
+        old_basename = os.path.basename(old_display) if old_display.startswith('/static/uploads/display/') else old_display
+        old_abs = _resolve_static_abs(f"/static/uploads/display/{old_basename}")
+        if old_abs:
+            old_files_to_delete.append(old_abs)
+
+        user.display_url = None
+        db.session.commit()
+        delete_files(old_files_to_delete)
+        return jsonify({
+            "message": "Permintaan berhasil diproses",
+            "data": UserDetailSchema().dump(user)
+        }), 200
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"message": "Terjadi kesalahan server"}), 500

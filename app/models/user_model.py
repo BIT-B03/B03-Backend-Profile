@@ -15,6 +15,7 @@ class User(db.Model):
     role = db.Column(db.Enum('admin', 'user', 'superuser', name='user_role_enum'),nullable=False,default='user',server_default='user')
     position = db.Column(db.Enum('Mentor', 'Coordinator', 'Co-coordinator', 'Members', name='position_enum'),nullable=True, default='Members', server_default='Members')
     avatar_url = db.Column(db.String(255))
+    display_url = db.Column(db.String(255))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     sosmed = relationship("Sosmed", back_populates="user", uselist=False)
