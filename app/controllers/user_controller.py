@@ -25,6 +25,13 @@ def get_avatar_dir():
     os.makedirs(avatars_folder, exist_ok=True)
     return avatars_folder
 
+
+def get_display_dir():
+    project_root = os.path.abspath(os.path.join(current_app.root_path, '..'))
+    display_folder = os.path.join(project_root, 'static', 'uploads', 'display')
+    os.makedirs(display_folder, exist_ok=True)
+    return display_folder
+
 # [READ] All Users
 def get_all_users_controller():
     try:
@@ -93,7 +100,6 @@ def get_my_profile_controller():
         return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
 
 
-# [UPDATE] Profil user sendiri
 @jwt_required_custom
 def update_my_profile_controller():
     try:
@@ -113,14 +119,14 @@ def update_my_profile_controller():
         if data is None:
             data = request.form.to_dict() or {}
 
+        if 'avatar_url' in data and not request.files.get('avatar_url'):
+            data.pop('avatar_url', None)
+
         schema = UserUpdateSchema(unknown=EXCLUDE)
         errors = schema.validate(data)
         if errors:
             return jsonify({"message": "Validation failed", "detail": errors}), 400
         clean_data = schema.load(data)
-
-        if 'avatar_url' in data and not request.files.get('avatar_url'):
-            return jsonify({"message": "Field 'avatar_url' hanya menerima file upload"}), 400
 
         avatar_file = request.files.get('avatar_url')
         if avatar_file:
@@ -167,7 +173,12 @@ def update_my_profile_controller():
 
         db.session.commit()
         delete_files(old_files_to_delete)
-        return jsonify({"message": "Profil berhasil diperbarui"}), 200
+        if hasattr(user, 'deskripsi') and not hasattr(user, 'description'):
+            setattr(user, 'description', user.deskripsi)
+        return jsonify({
+            "message": "Profil berhasil diperbarui",
+            "data": user_detail_schema.dump(user)
+        }), 200
 
     except Exception as e:
         delete_files(saved_files)

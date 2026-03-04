@@ -13,6 +13,9 @@ from app.controllers.admin_controller import (
     set_default_generation_controller,
     get_default_generation_controller,
     get_user_by_id_admin_controller,
+    create_user_display_controller,
+    update_user_display_controller,
+    delete_user_display_controller,
 )
 
 from app.controllers.kick_controller import (
@@ -72,6 +75,39 @@ def manage_members_byid(id_hash):
     except Exception:
         return jsonify({"message": "Invalid or tampered ID"}), 400
     return get_user_by_id_admin_controller(user_id)
+
+
+@admin_bp.route('/members/display/<id_hash>', methods=['PUT'])
+@jwt_required_custom
+@role_required('admin', 'superuser')
+def update_member_display(id_hash):
+    try:
+        user_id = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
+    return update_user_display_controller(user_id)
+
+
+@admin_bp.route('/members/display/<id_hash>', methods=['POST'])
+@jwt_required_custom
+@role_required('admin', 'superuser')
+def create_member_display(id_hash):
+    try:
+        user_id = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
+    return create_user_display_controller(user_id)
+
+
+@admin_bp.route('/members/display/<id_hash>', methods=['DELETE'])
+@jwt_required_custom
+@role_required('admin', 'superuser')
+def delete_member_display(id_hash):
+    try:
+        user_id = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
+    return delete_user_display_controller(user_id)
 
 
 @admin_bp.route('/updateMember/<id_hash>', methods=['PUT'])

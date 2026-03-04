@@ -9,6 +9,7 @@ class UserListSchema(ma.Schema):
     generation = fields.Integer()
     position = fields.String(allow_none=True)
     avatar_url = fields.String(allow_none=True)
+    display_url = fields.String(allow_none=True)
 
 
 class SosmedSchema(ma.Schema):
@@ -30,6 +31,7 @@ class UserDetailSchema(ma.Schema):
     role = fields.String()
     position = fields.String(allow_none=True)
     avatar_url = fields.String(allow_none=True)
+    display_url = fields.String(allow_none=True)
     sosmed = ma.Nested(SosmedSchema)
 
 
@@ -43,6 +45,7 @@ class UserDetailPublicSchema(ma.Schema):
     description = fields.String(allow_none=True)
     position = fields.String(allow_none=True)
     avatar_url = fields.String(allow_none=True)
+    display_url = fields.String(allow_none=True)
     sosmed = ma.Nested(SosmedSchema)
 
 # Admin list schema (includes role and email)
@@ -52,6 +55,7 @@ class UserAdminListSchema(ma.Schema):
     generation = fields.Integer()
     position = fields.String(allow_none=True)
     avatar_url = fields.String(allow_none=True)
+    display_url = fields.String(allow_none=True)
     role = fields.String()
 
 class UserUpdateSchema(ma.Schema):
