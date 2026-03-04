@@ -22,3 +22,4 @@ class KickCreateSchema(ma.Schema):
 class KickRequestListSchema(KickRequestSchema):
     user_name = fields.String(allow_none=True)
     user_username = fields.String(allow_none=True)
+    avatar_url = fields.String(allow_none=True)

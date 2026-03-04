@@ -89,6 +89,7 @@ def list_pending_kick_requests_controller():
             data = schema.dump(kr)
         data['user_name'] = user.name if user else None
         data['user_username'] = user.username if user else None
+        data['avatar_url'] = user.avatar_url if user else None
         # include hashed id for front-end usage (routes expect id hash)
         try:
             data['hashed_id'] = encode_id(kr.id)
