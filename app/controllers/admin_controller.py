@@ -1,4 +1,4 @@
-from flask import jsonify, request, abort
+from flask import jsonify, request, abort, send_file, current_app
 import os
 from sqlalchemy.exc import IntegrityError
 from app.models.user_model import User
@@ -273,6 +273,53 @@ def get_user_by_id_admin_controller(user_id):
             "data": data,
         }), 200
 
+    except Exception as e:
+        return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
+
+
+def get_pelamar_detail_controller(id_pelamar, id_hash=None):
+    try:
+        if request.method != 'GET':
+            return jsonify({"message": "Method Not Allowed"}), 405
+
+        pelamar = Pelamar.query.get(id_pelamar)
+        if not pelamar:
+            return jsonify({"message": f"Pelamar dengan ID {id_pelamar} tidak ditemukan"}), 404
+
+        data = PelamarListSchema().dump(pelamar)
+
+        # build CV URL (use API_BASE_URL if configured)
+        if id_hash:
+            api_base = (current_app.config.get('API_BASE_URL') or '').rstrip('/')
+            if api_base:
+                cv_url = f"{api_base}/admin/pelamar/{id_hash}/cv"
+            else:
+                cv_url = f"/admin/pelamar/{id_hash}/cv"
+            data['cv_url'] = cv_url
+
+        return jsonify({
+            "message": "Data pelamar berhasil diambil",
+            "data": data,
+        }), 200
+
+    except Exception as e:
+        return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
+
+
+def get_pelamar_cv_controller(id_pelamar):
+    try:
+        pelamar = Pelamar.query.get(id_pelamar)
+        if not pelamar or not getattr(pelamar, 'cv_file', None):
+            return jsonify({"message": "CV tidak ditemukan"}), 404
+
+        filename = pelamar.cv_file
+        # static uploads path: <app>.static_folder/uploads/cv/<filename>
+        cv_path = os.path.join(current_app.static_folder, 'uploads', 'cv', filename)
+
+        if not os.path.exists(cv_path):
+            return jsonify({"message": "File CV tidak ditemukan di server"}), 404
+
+        return send_file(cv_path, mimetype='application/pdf', as_attachment=False)
     except Exception as e:
         return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
 
