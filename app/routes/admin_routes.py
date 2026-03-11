@@ -13,6 +13,8 @@ from app.controllers.admin_controller import (
     set_default_generation_controller,
     get_default_generation_controller,
     get_user_by_id_admin_controller,
+    get_pelamar_detail_controller,
+    get_pelamar_cv_controller,
     create_user_display_controller,
     update_user_display_controller,
     delete_user_display_controller,
@@ -35,6 +37,28 @@ admin_bp = Blueprint('admin', __name__)
 @role_required('admin', 'superuser')
 def list_applicants():
     return list_pelamar_controller()
+
+
+@admin_bp.route('/pelamar/<id_hash>', methods=['GET'])
+@jwt_required_custom
+@role_required('admin', 'superuser')
+def get_pelamar_detail(id_hash):
+    try:
+        id_pelamar = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
+    return get_pelamar_detail_controller(id_pelamar, id_hash)
+
+
+@admin_bp.route('/pelamar/<id_hash>/cv', methods=['GET'])
+@jwt_required_custom
+@role_required('admin', 'superuser')
+def get_pelamar_cv(id_hash):
+    try:
+        id_pelamar = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
+    return get_pelamar_cv_controller(id_pelamar)
 
 
 @admin_bp.route('/pelamar/confirm/<id_hash>', methods=['PUT'])
