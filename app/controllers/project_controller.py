@@ -11,6 +11,7 @@ from flask_jwt_extended import get_jwt, get_jwt_identity
 from app.models.project_preview_model import ProjectPreview
 from app.utils.id_hash import encode_id, decode_id
 from app.utils.file_ops import _normalize_contributors, _save_upload, delete_files, save_preview_files, resolve_thumbnail_abs, resolve_preview_abs, parse_request_data
+from app.utils.query_utils import query_project_list
 
 def get_previews_dir():
     project_root = os.path.abspath(os.path.join(current_app.root_path, '..'))
@@ -168,7 +169,7 @@ def manage_projects_controller():
         q = Project.query.options(
             joinedload(Project.contributors).joinedload(Contributor.user),
             joinedload(Project.creator)
-        ).order_by(Project.id.desc())
+        )
 
         if created_by_hash:
             try:
@@ -183,9 +184,12 @@ def manage_projects_controller():
                 return jsonify({"message": "Endpoint ini hanya untuk user terdaftar."}), 403
             q = q.filter(Project.created_by == requester_id)
 
-        projects = q.all()
+        try:
+            projects, total_count = query_project_list(q, request.args, order_mode='created_at_desc')
+        except ValueError as err:
+            return jsonify({"message": str(err)}), 400
 
-        if not projects:
+        if total_count == 0:
             return jsonify({"message": "Tidak ada data proyek yang ditemukan"}), 404
 
         schema = ProjectListSchema(many=True)
@@ -193,7 +197,7 @@ def manage_projects_controller():
 
         return jsonify({
             "message": "Data proyek berhasil diambil",
-            "count": len(data),
+            "count": total_count,
             "data": data
         }), 200
 
