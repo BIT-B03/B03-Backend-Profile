@@ -4,6 +4,7 @@ from flask_jwt_extended import get_jwt_identity
 from app.models.user_model import User
 from app.models.sosmed_model import Sosmed
 from sqlalchemy.orm import joinedload
+from app.utils.query_utils import query_user_list
 from app.utils.auth import jwt_required_custom
 from app.extensions import db
 from werkzeug.utils import secure_filename
@@ -38,14 +39,14 @@ def get_all_users_controller():
         if request.method != 'GET':
             return jsonify({"message": "Method Not Allowed"}), 405
 
-        users = User.query.order_by(User.id.desc()).all()
-
-        if not users:
-            return jsonify({"message": "Tidak ada data user yang ditemukan"}), 404
-
+        base_query = User.query
+        try:
+            users, total_count = query_user_list(base_query, request.args, order_mode='id_desc')
+        except ValueError as err:
+            return jsonify({"message": str(err)}), 400
         return jsonify({
             "message": "Data user berhasil diambil",
-            "count": len(users),
+            "count": total_count,
             "data": user_list_schema.dump(users)
         }), 200
 

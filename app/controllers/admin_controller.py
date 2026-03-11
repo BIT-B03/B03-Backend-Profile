@@ -18,6 +18,7 @@ from app.utils.email_service import get_email_service
 from marshmallow import ValidationError, EXCLUDE
 from werkzeug.utils import secure_filename
 from app.utils.file_ops import _save_upload, _resolve_static_abs, delete_files
+from app.utils.query_utils import query_user_list
 
 # Validator 
 ROLE_ALLOWED = {"user", "admin", "superuser"}
@@ -94,9 +95,23 @@ def reject_pelamar_controller(id_pelamar):
         return jsonify({'error': f'Gagal reject: {e}'}), 500
 
 def manage_members_controller():
-    members = User.query.filter(User.role != 'superuser').order_by(User.generation, User.name).all()
-    data = UserAdminListSchema(many=True).dump(members)
-    return jsonify(data)
+    try:
+        base_query = User.query.filter(User.role != 'superuser')
+        try:
+            members, total_count = query_user_list(base_query, request.args, order_mode='generation_name')
+        except ValueError as err:
+            return jsonify({"message": str(err)}), 400
+        except Exception as err:
+            return jsonify({"message": f"Terjadi kesalahan server: {str(err)}"}), 500
+
+        data = UserAdminListSchema(many=True).dump(members)
+        return jsonify({
+            "message": "Data user berhasil diambil",
+            "count": total_count,
+            "data": data
+        }), 200
+    except Exception as e:
+        return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
 
 def update_members_controller(user_id):
     data = request.get_json() or {}
