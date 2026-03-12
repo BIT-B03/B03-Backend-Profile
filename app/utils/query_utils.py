@@ -1,11 +1,10 @@
 from typing import Tuple
-from sqlalchemy import or_, case
+from sqlalchemy import or_, case, func
 from app.models.user_model import User
 from app.models.project_model import Project
 
-
-def query_user_list(base_query, args, *, order_mode: str = 'id_desc') -> Tuple[list, int]:
-    # Filters
+# USER QUERY
+def build_filtered_user_query(base_query, args):
     search_raw = args.get('search')
     generation_raw = args.get('generation')
     position_raw = args.get('position')
@@ -33,7 +32,12 @@ def query_user_list(base_query, args, *, order_mode: str = 'id_desc') -> Tuple[l
     if position_raw is not None and str(position_raw).strip() != "":
         query = query.filter(User.position == position_raw)
 
-    # Ordering
+    return query
+
+
+def query_user_list(base_query, args, *, order_mode: str = 'id_desc') -> Tuple[list, int]:
+    query = build_filtered_user_query(base_query, args)
+
     mentor_first = case((User.position == 'Mentor', 1), else_=0)
     if order_mode == 'generation_name':
         query = query.order_by(mentor_first.desc(), User.generation, User.name)
@@ -80,7 +84,46 @@ def query_user_list(base_query, args, *, order_mode: str = 'id_desc') -> Tuple[l
     items = query.all()
     return items, total_count
 
+def query_user_list_with_meta(base_query, args, *, order_mode: str = 'generation_name', default_limit: int = 12) -> Tuple[list, int, dict]:
+    items, total_count = query_user_list(base_query, args, order_mode=order_mode)
 
+    if hasattr(args, 'to_dict'):
+        args_dict = args.to_dict(flat=True)
+    else:
+        args_dict = dict(args or {})
+    args_dict.pop('generation', None)
+    args_dict.pop('position', None)
+    args_dict.pop('search', None)
+
+    filtered_q = build_filtered_user_query(base_query, args_dict)
+    gen_counts = (
+        filtered_q.with_entities(User.generation.label('value'), func.count(User.id).label('count'))
+        .group_by(User.generation)
+        .order_by(User.generation.desc())
+        .all()
+    )
+
+    generations = [{"value": int(g.value), "count": int(g.count)} for g in gen_counts]
+
+    def _parse_int(val, default):
+        try:
+            return int(val)
+        except Exception:
+            return default
+
+    limit_val = _parse_int(args_dict.get('limit') or args.get('limit'), default_limit)
+    page_val = _parse_int(args_dict.get('page') or args.get('page'), 1)
+
+    meta = {
+        'page': page_val,
+        'limit': limit_val,
+        'total': total_count,
+        'generations': generations,
+    }
+
+    return items, total_count, meta
+
+# PROJECT QUERY
 def query_project_list(base_query, args, *, order_mode: str = 'id_desc') -> Tuple[list, int]:
     search_raw = args.get('search')
     status_raw = args.get('status')

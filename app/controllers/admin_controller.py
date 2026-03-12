@@ -18,7 +18,7 @@ from app.utils.email_service import get_email_service
 from marshmallow import ValidationError, EXCLUDE
 from werkzeug.utils import secure_filename
 from app.utils.file_ops import _save_upload, _resolve_static_abs, delete_files
-from app.utils.query_utils import query_user_list
+from app.utils.query_utils import query_user_list_with_meta
 
 # Validator 
 ROLE_ALLOWED = {"user", "admin", "superuser"}
@@ -98,7 +98,7 @@ def manage_members_controller():
     try:
         base_query = User.query.filter(User.role != 'superuser')
         try:
-            members, total_count = query_user_list(base_query, request.args, order_mode='generation_name')
+            members, total_count, meta = query_user_list_with_meta(base_query, request.args, order_mode='generation_name')
         except ValueError as err:
             return jsonify({"message": str(err)}), 400
         except Exception as err:
@@ -108,7 +108,8 @@ def manage_members_controller():
         return jsonify({
             "message": "Data user berhasil diambil",
             "count": total_count,
-            "data": data
+            "data": data,
+            "meta": meta,
         }), 200
     except Exception as e:
         return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
