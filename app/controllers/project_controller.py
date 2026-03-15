@@ -11,7 +11,7 @@ from flask_jwt_extended import get_jwt, get_jwt_identity
 from app.models.project_preview_model import ProjectPreview
 from app.utils.id_hash import encode_id, decode_id
 from app.utils.file_ops import _normalize_contributors, _save_upload, delete_files, save_preview_files, resolve_thumbnail_abs, resolve_preview_abs, parse_request_data
-from app.utils.query_utils import query_project_list
+from app.utils.query_utils import query_project_list_with_meta
 
 def get_previews_dir():
     project_root = os.path.abspath(os.path.join(current_app.root_path, '..'))
@@ -185,7 +185,9 @@ def manage_projects_controller():
             q = q.filter(Project.created_by == requester_id)
 
         try:
-            projects, total_count = query_project_list(q, request.args, order_mode='created_at_desc')
+            projects, total_count, meta = query_project_list_with_meta(
+                q, request.args, order_mode='created_at_desc'
+            )
         except ValueError as err:
             return jsonify({"message": str(err)}), 400
 
@@ -198,7 +200,8 @@ def manage_projects_controller():
         return jsonify({
             "message": "Data proyek berhasil diambil",
             "count": total_count,
-            "data": data
+            "data": data,
+            "meta": meta,
         }), 200
 
     except Exception as e:
