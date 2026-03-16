@@ -189,3 +189,29 @@ def query_project_list(base_query, args, *, order_mode: str = 'id_desc') -> Tupl
 
     items = query.all()
     return items, total_count
+
+
+def query_project_list_with_meta(base_query, args, *, order_mode: str = 'created_at_desc', default_limit: int = 12) -> Tuple[list, int, dict]:
+    items, total_count = query_project_list(base_query, args, order_mode=order_mode)
+
+    if hasattr(args, 'to_dict'):
+        args_dict = args.to_dict(flat=True)
+    else:
+        args_dict = dict(args or {})
+
+    def _parse_int(val, default):
+        try:
+            return int(val)
+        except Exception:
+            return default
+
+    limit_val = _parse_int(args_dict.get('limit') or args.get('limit'), default_limit)
+    page_val = _parse_int(args_dict.get('page') or args.get('page'), 1)
+
+    meta = {
+        'page': page_val,
+        'limit': limit_val,
+        'total': total_count,
+    }
+
+    return items, total_count, meta
