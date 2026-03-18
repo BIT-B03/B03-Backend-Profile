@@ -5,6 +5,7 @@ from app.controllers.project_controller import (
     get_thumbnails_dir,
     manage_projects_controller,
     get_project_by_id_controller,
+    get_project_stats_controller,
     create_project_controller,
     edit_project_controller,
     delete_project_controller,
@@ -29,6 +30,10 @@ def public_project_detail(id_hash):
     except Exception:
         return jsonify({"message": "Invalid or tampered ID"}), 400
     return get_project_by_id_controller(project_id)
+
+@project_public_bp.route('/projects/stats', methods=['GET'])
+def public_project_stats():
+    return get_project_stats_controller()
 
 @project_public_bp.route('/previews/<path:filename>', methods=['GET'])
 def get_public_project_previews(filename):

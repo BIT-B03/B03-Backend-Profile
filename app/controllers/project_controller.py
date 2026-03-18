@@ -208,6 +208,26 @@ def manage_projects_controller():
         return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
 
 
+# [READ] Project stats (public)
+def get_project_stats_controller():
+    try:
+        if request.method != 'GET':
+            return jsonify({"message": "Method Not Allowed"}), 405
+
+        total = Project.query.count()
+        progress = Project.query.filter(Project.status == 'on_progress').count()
+        complete = Project.query.filter(Project.status == 'completed').count()
+
+        return jsonify({
+            "total": total,
+            "progress": progress,
+            "complete": complete
+        }), 200
+
+    except Exception as e:
+        return jsonify({"message": f"Terjadi kesalahan server: {str(e)}"}), 500
+
+
 # [READ] Project by ID
 def get_project_by_id_controller(project_id):
     try:
