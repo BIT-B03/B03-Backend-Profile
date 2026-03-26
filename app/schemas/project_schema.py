@@ -27,17 +27,16 @@ class ProjectEditSchema(ma.Schema):
 
 class ContributorProjectListSchema(UserListSchema):
     class Meta:
-        fields = ('hashed_id', 'avatar_url')
+        fields = ('hashed_id', 'avatar_url', 'display_url')
 
 
 class UserMiniSchema(UserListSchema):
     class Meta:
-        fields = ('hashed_id', 'avatar_url', 'name')
+        fields = ('hashed_id', 'avatar_url', 'display_url', 'name')
 
 class ContributorProjectDetailSchema(UserListSchema):
     class Meta:
-        fields = ('hashed_id', 'avatar_url', 'name', 'generation', 'position')
-
+        fields = ('hashed_id', 'avatar_url', 'display_url', 'name', 'generation', 'position')
 class ProjectPreviewSchema(ma.Schema):
     hashed_id = fields.Function(lambda obj: encode_id(getattr(obj, 'id')) if getattr(obj, 'id', None) is not None else None)
     filename = fields.String()
