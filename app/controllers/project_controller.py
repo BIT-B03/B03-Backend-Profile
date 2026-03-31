@@ -56,9 +56,6 @@ def create_project_controller():
             except Exception:
                 return jsonify({"message": f"User dengan id {h} tidak valid sebagai kontributor (invalid hashed_id)."}), 400
 
-        if not contributors_decoded:
-            return jsonify({"message": "Project harus memiliki minimal 1 kontributor."}), 400
-
         payload = {
             'title': data.get('title'),
             'description': data.get('description'),
@@ -391,9 +388,6 @@ def edit_project_controller(project_id):
 
         if 'contributors' in loaded:
             contributors = loaded['contributors']
-            if not contributors or len(contributors) == 0:
-                return jsonify({"message": "Project harus memiliki minimal 1 kontributor"}), 400
-
             Contributor.query.filter_by(project_id=project.id).delete()
 
             for uid in contributors:

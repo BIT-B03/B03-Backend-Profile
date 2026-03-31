@@ -13,7 +13,7 @@ class ProjectCreateSchema(ma.Schema):
     thumbnail = fields.String(allow_none=True)
     status = fields.String(allow_none=True)
     created_by = fields.Integer(required=True)
-    contributors = fields.List(fields.Integer(), required=True)
+    contributors = fields.List(fields.Integer(), required=False, allow_none=True)
 
 
 class ProjectEditSchema(ma.Schema):
@@ -23,7 +23,7 @@ class ProjectEditSchema(ma.Schema):
     thumbnail = fields.String(allow_none=True)
     status = fields.String(allow_none=True)
     created_by = fields.Integer(allow_none=True)
-    contributors = fields.List(fields.Integer())
+    contributors = fields.List(fields.Integer(), required=False, allow_none=True)
 
 class ContributorProjectListSchema(UserListSchema):
     class Meta:
