@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -22,6 +23,9 @@ class Config:
     # Redis for password reset tokens
     REDIS_URL = os.getenv('REDIS_URL', 'redis://localhost:6379/0')
     PASSWORD_RESET_TOKEN_TTL = int(os.getenv('PASSWORD_RESET_TOKEN_TTL', '900'))
+
+    # JWT access token expiry (login)
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=int(os.getenv('JWT_ACCESS_TOKEN_HOURS', '12')))
 
     #Password Hashing
     PASSWORD_RESET_TOKEN_BYTES = int(os.getenv('PASSWORD_RESET_TOKEN_BYTES', '64'))
