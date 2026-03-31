@@ -8,6 +8,7 @@ from marshmallow import ValidationError
 from datetime import datetime
 import json
 from app.utils.id_hash import encode_id
+from app.utils.kick_utils import get_position_flags, can_vote, apply_vote_flags, finalize_kick_decision
 
 
 def create_kick_request_controller(user_id):
@@ -28,6 +29,10 @@ def create_kick_request_controller(user_id):
     # Kick is for organization-level removal. Do not allow kicking top-level admins.
     if getattr(target, 'role', None) in ('superuser',):
         return jsonify({'error': 'Tidak diperbolehkan membuat kick request terhadap akun superuser.'}), 403
+
+    claims = get_jwt()
+    if claims.get('role') == 'superuser':
+        return jsonify({'error': 'Superuser tidak diperkenankan membuat kick request.'}), 403
 
     # Prevent self-kick
     requester = get_jwt_identity()
@@ -54,8 +59,11 @@ def create_kick_request_controller(user_id):
         requested_by=requester_int,
         mentor_approved=False,
         koordinator_approved=False,
-        koordinator_approval_count=0,
+        co_coordinator_approved=False,
+        approval_count=0,
         approved_by='[]',
+        reject_count=0,
+        rejected_by='[]',
         reason=reason,
         status='pending',
         created_at=datetime.utcnow()
@@ -111,71 +119,61 @@ def approve_kick_request_controller(request_id):
     approver_username = approver.username
 
     kr = KickRequest.query.get_or_404(request_id)
-    if kr.status == 'approved':
-        return jsonify({'message': 'Request sudah disetujui.'}), 400
+    if kr.status in ('approved', 'rejected'):
+        return jsonify({'message': 'Request sudah memiliki keputusan.'}), 400
 
     # Check if this username has already approved
     approved_by = json.loads(kr.approved_by or '[]')
-    if approver_username in approved_by:
-        return jsonify({'error': 'Anda sudah menyetujui request ini.'}), 400
+    rejected_by = json.loads(kr.rejected_by or '[]')
+    if approver_username in approved_by or approver_username in rejected_by:
+        return jsonify({'error': 'Anda sudah memberikan suara pada request ini.'}), 400
 
-    set_mentor = False
-    set_koordinator = False
+    flags = get_position_flags(position)
+    if not can_vote(role, flags):
+        return jsonify({'error': 'Akses ditolak. Butuh role admin/co-coordinator atau posisi koordinator/mentor/co-coordinator.'}), 403
 
-    pos = (position or '').strip().lower()
-    if role == 'superuser' or 'mentor' in pos:
-        set_mentor = True
-    if role in ('admin', 'superuser') or 'koordinator' in pos or 'coordinator' in pos:
-        set_koordinator = True
-
-    if not (set_mentor or set_koordinator):
-        return jsonify({'error': 'Akses ditolak. Butuh role admin/superuser atau posisi koordinator/mentor untuk menyetujui.'}), 403
-
-    # Apply the approval(s)
-    changed = False
-    if set_mentor and not kr.mentor_approved:
-        kr.mentor_approved = True
-        changed = True
-    if set_koordinator and kr.koordinator_approval_count < 2:
-        kr.koordinator_approval_count += 1
-        if kr.koordinator_approval_count >= 2:
-            kr.koordinator_approved = True
-        changed = True
-
-    if changed:
-        approved_by.append(approver_username)
-        kr.approved_by = json.dumps(approved_by)
-
-    if not changed:
-        return jsonify({'message': 'Tidak ada perubahan approval (mungkin sudah disetujui oleh Anda).'}), 200
+    apply_vote_flags(kr, role, flags)
+    approved_by.append(approver_username)
+    kr.approved_by = json.dumps(approved_by)
+    kr.approval_count = len(approved_by)
 
     try:
-        if kr.mentor_approved and kr.koordinator_approval_count >= 2:
-            target = User.query.get(kr.user_id)
-            if not target:
-                kr.status = 'approved'
-                db.session.commit()
-                return jsonify({'message': 'User tidak ditemukan, request tetap ditandai approved.'}), 200
-
-            # Do not allow deleting top-level superuser accounts
-            if getattr(target, 'role', None) in ('superuser',):
-                kr.status = 'rejected'
-                db.session.commit()
-                return jsonify({'error': 'Tidak diperbolehkan mengeluarkan pengguna dengan hak admin tertinggi.'}), 403
-
-            # remove related rows: contributors, sosmed, then user
-            from app.models.contributors_model import Contributor
-            from app.models.sosmed_model import Sosmed
-
-            Contributor.query.filter_by(user_id=target.id).delete()
-            Sosmed.query.filter_by(user_id=target.id).delete()
-            db.session.delete(target)
-            kr.status = 'approved'
-            db.session.commit()
-            return jsonify({'message': f'User {target.username} berhasil dikeluarkan dari organisasi.'}), 200
-
-        db.session.commit()
-        return jsonify({'message': 'Approval dicatat.'}), 200
+        return finalize_kick_decision(kr, 'approve')
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Gagal memproses approval: {e}'}), 500
+
+def reject_kick_request_controller(request_id):
+    claims = get_jwt()
+    approver_id = get_jwt_identity()
+    role = claims.get('role')
+    position = claims.get('position')
+
+    approver = User.query.get(approver_id)
+    if not approver:
+        return jsonify({'error': 'Approver tidak ditemukan.'}), 404
+    approver_username = approver.username
+
+    kr = KickRequest.query.get_or_404(request_id)
+    if kr.status in ('approved', 'rejected'):
+        return jsonify({'message': 'Request sudah memiliki keputusan.'}), 400
+
+    approved_by = json.loads(kr.approved_by or '[]')
+    rejected_by = json.loads(kr.rejected_by or '[]')
+    if approver_username in approved_by or approver_username in rejected_by:
+        return jsonify({'error': 'Anda sudah memberikan suara pada request ini.'}), 400
+
+    flags = get_position_flags(position)
+    if not can_vote(role, flags):
+        return jsonify({'error': 'Akses ditolak. Butuh role admin/co-coordinator atau posisi koordinator/mentor/co-coordinator.'}), 403
+
+    apply_vote_flags(kr, role, flags)
+    rejected_by.append(approver_username)
+    kr.rejected_by = json.dumps(rejected_by)
+    kr.reject_count = len(rejected_by)
+
+    try:
+        return finalize_kick_decision(kr, 'reject')
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': f'Gagal memproses reject: {e}'}), 500

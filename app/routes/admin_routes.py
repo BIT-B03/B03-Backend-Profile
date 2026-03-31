@@ -23,6 +23,7 @@ from app.controllers.admin_controller import (
 from app.controllers.kick_controller import (
     create_kick_request_controller,
     approve_kick_request_controller,
+    reject_kick_request_controller,
     list_pending_kick_requests_controller,
 )
 
@@ -147,14 +148,14 @@ def update_members(id_hash):
 
 @admin_bp.route('/kick-requests', methods=['GET'])
 @jwt_required_custom
-@role_or_position_required(roles=['superuser', 'admin'], positions=['Coordinator', 'Mentor'])
+@role_or_position_required(roles=['admin'], positions=['Coordinator', 'Mentor', 'Co-Coordinator'])
 def list_pending_kick_requests():
     return list_pending_kick_requests_controller()
 
 
 @admin_bp.route('/kick-requests/<id_hash>', methods=['POST'])
 @jwt_required_custom
-@role_or_position_required(roles=['superuser', 'admin'], positions=['Coordinator', 'Mentor'])
+@role_or_position_required(roles=['admin'], positions=['Coordinator', 'Mentor', 'Co-Coordinator'])
 def create_kick_request(id_hash):
     try:
         user_id = decode_id(id_hash)
@@ -165,13 +166,24 @@ def create_kick_request(id_hash):
 
 @admin_bp.route('/kick-requests/approve/<id_hash>', methods=['PUT'])
 @jwt_required_custom
-@role_or_position_required(roles=['superuser', 'admin'], positions=['Coordinator', 'Mentor'])
+@role_or_position_required(roles=['admin'], positions=['Coordinator', 'Mentor', 'Co-Coordinator'])
 def approve_kick_request(id_hash):
     try:
         request_id = decode_id(id_hash)
     except Exception:
         return jsonify({"message": "Invalid or tampered ID"}), 400
     return approve_kick_request_controller(request_id)
+
+
+@admin_bp.route('/kick-requests/reject/<id_hash>', methods=['PUT'])
+@jwt_required_custom
+@role_or_position_required(roles=['admin'], positions=['Coordinator', 'Mentor', 'Co-Coordinator'])
+def reject_kick_request(id_hash):
+    try:
+        request_id = decode_id(id_hash)
+    except Exception:
+        return jsonify({"message": "Invalid or tampered ID"}), 400
+    return reject_kick_request_controller(request_id)
 
 
 @admin_bp.route('/settings/pelamar-retention', methods=['GET'])
