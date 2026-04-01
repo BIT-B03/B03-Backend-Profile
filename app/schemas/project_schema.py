@@ -14,6 +14,10 @@ class ProjectCreateSchema(ma.Schema):
     status = fields.String(allow_none=True)
     created_by = fields.Integer(required=True)
     contributors = fields.List(fields.Integer(), required=False, allow_none=True)
+    
+    def get_contributors_list(self, obj):
+        users = get_contributor_users(obj)
+        return ContributorProjectListSchema(many=True).dump(users)
 
 
 class ProjectEditSchema(ma.Schema):
@@ -24,6 +28,10 @@ class ProjectEditSchema(ma.Schema):
     status = fields.String(allow_none=True)
     created_by = fields.Integer(allow_none=True)
     contributors = fields.List(fields.Integer(), required=False, allow_none=True)
+    
+    def get_contributors_list(self, obj):
+        users = get_contributor_users(obj)
+        return ContributorProjectListSchema(many=True).dump(users)
 
 class ContributorProjectListSchema(UserListSchema):
     class Meta:
