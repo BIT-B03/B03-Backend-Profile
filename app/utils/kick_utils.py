@@ -24,20 +24,6 @@ def can_vote(role, flags):
     )
 
 
-def apply_vote_flags(kr, role, flags):
-    changed = False
-    if flags['is_mentor'] and not kr.mentor_approved:
-        kr.mentor_approved = True
-        changed = True
-    if (flags['is_koordinator'] or role in ('coordinator', 'co-coordinator')) and not kr.koordinator_approved:
-        kr.koordinator_approved = True
-        changed = True
-    if (flags['is_co_koordinator'] or role == 'co-coordinator') and not kr.co_coordinator_approved:
-        kr.co_coordinator_approved = True
-        changed = True
-    return changed
-
-
 def _count_votes(value):
     try:
         items = json.loads(value or '[]')
