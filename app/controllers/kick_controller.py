@@ -8,7 +8,7 @@ from marshmallow import ValidationError
 from datetime import datetime
 import json
 from app.utils.id_hash import encode_id
-from app.utils.kick_utils import get_position_flags, can_vote, apply_vote_flags, finalize_kick_decision
+from app.utils.kick_utils import get_position_flags, can_vote, finalize_kick_decision
 
 
 def create_kick_request_controller(user_id):
@@ -57,9 +57,6 @@ def create_kick_request_controller(user_id):
     kr = KickRequest(
         user_id=user_id,
         requested_by=requester_int,
-        mentor_approved=False,
-        koordinator_approved=False,
-        co_coordinator_approved=False,
         approval_count=0,
         approved_by='[]',
         reject_count=0,
@@ -95,9 +92,49 @@ def list_pending_kick_requests_controller():
             # Last resort: remove/normalize problematic field and retry
             kr.requested_by = None
             data = schema.dump(kr)
+        try:
+            rejected_usernames = json.loads(kr.rejected_by or '[]')
+        except Exception:
+            rejected_usernames = []
+        mentor_rejected = False
+        koordinator_rejected = False
+        co_coordinator_rejected = False
+        mentor_approved = False
+        koordinator_approved = False
+        co_coordinator_approved = False
+        try:
+            approved_usernames = json.loads(kr.approved_by or '[]')
+        except Exception:
+            approved_usernames = []
+        if rejected_usernames:
+            rejected_users = User.query.filter(User.username.in_(rejected_usernames)).all()
+            for rejected_user in rejected_users:
+                position = (rejected_user.position or '').strip()
+                if position == 'Mentor':
+                    mentor_rejected = True
+                elif position == 'Coordinator':
+                    koordinator_rejected = True
+                elif position == 'Co-coordinator':
+                    co_coordinator_rejected = True
+        if approved_usernames:
+            approved_users = User.query.filter(User.username.in_(approved_usernames)).all()
+            for approved_user in approved_users:
+                position = (approved_user.position or '').strip()
+                if position == 'Mentor':
+                    mentor_approved = True
+                elif position == 'Coordinator':
+                    koordinator_approved = True
+                elif position == 'Co-coordinator':
+                    co_coordinator_approved = True
         data['user_name'] = user.name if user else None
         data['user_username'] = user.username if user else None
         data['avatar_url'] = user.avatar_url if user else None
+        data['mentor_approved'] = mentor_approved
+        data['koordinator_approved'] = koordinator_approved
+        data['co_coordinator_approved'] = co_coordinator_approved
+        data['mentor_rejected'] = mentor_rejected
+        data['koordinator_rejected'] = koordinator_rejected
+        data['co_coordinator_rejected'] = co_coordinator_rejected
         # include hashed id for front-end usage (routes expect id hash)
         try:
             data['hashed_id'] = encode_id(kr.id)
@@ -132,7 +169,6 @@ def approve_kick_request_controller(request_id):
     if not can_vote(role, flags):
         return jsonify({'error': 'Akses ditolak. Butuh role admin/co-coordinator atau posisi koordinator/mentor/co-coordinator.'}), 403
 
-    apply_vote_flags(kr, role, flags)
     approved_by.append(approver_username)
     kr.approved_by = json.dumps(approved_by)
     kr.approval_count = len(approved_by)
@@ -167,7 +203,6 @@ def reject_kick_request_controller(request_id):
     if not can_vote(role, flags):
         return jsonify({'error': 'Akses ditolak. Butuh role admin/co-coordinator atau posisi koordinator/mentor/co-coordinator.'}), 403
 
-    apply_vote_flags(kr, role, flags)
     rejected_by.append(approver_username)
     kr.rejected_by = json.dumps(rejected_by)
     kr.reject_count = len(rejected_by)
