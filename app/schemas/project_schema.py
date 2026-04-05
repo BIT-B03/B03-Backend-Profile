@@ -70,6 +70,7 @@ class ProjectDetailSchema(ma.Schema):
     creator = fields.Nested(UserListSchema, allow_none=True)
     preview = fields.Nested(ProjectPreviewSchema, many=True)
     description = fields.String(allow_none=True)
+    short_description = fields.String(allow_none=True)
     contributors = fields.Method('get_contributors_detail')
 
     # Menampilkan id, avatar_url, name, dan generation
