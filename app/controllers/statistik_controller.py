@@ -76,7 +76,7 @@ def get_my_dashboard_stats_controller():
                 )
             )
             .order_by(Project.created_at.desc())
-            .limit(10)
+            .limit(6)
             .all()
         )
 
