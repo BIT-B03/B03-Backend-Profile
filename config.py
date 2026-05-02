@@ -57,3 +57,19 @@ class Config:
     FP_PER_EMAIL_WINDOW = int(os.getenv('FP_PER_EMAIL_WINDOW', '900'))  # 15 minutes
     FP_PER_EMAIL_DAILY_LIMIT = int(os.getenv('FP_PER_EMAIL_DAILY_LIMIT', '10'))
     FP_EMAIL_COOLDOWN_SECONDS = int(os.getenv('FP_EMAIL_COOLDOWN_SECONDS', '60'))
+
+    # CORS configuration
+    FRONTEND_ORIGINS = os.getenv('FRONTEND_ORIGINS', '').strip()
+    CORS_ORIGINS = (
+        [o.strip() for o in FRONTEND_ORIGINS.split(',') if o.strip()]
+        if FRONTEND_ORIGINS
+        else ['http://localhost:3000', 'http://localhost:5173']
+    )
+
+    CORS_SUPPORTS_CREDENTIALS = os.getenv('CORS_SUPPORTS_CREDENTIALS', 'true').lower() in ['1', 'true', 'yes']
+    if '*' in CORS_ORIGINS:
+        CORS_SUPPORTS_CREDENTIALS = False
+
+    CORS_ALLOW_HEADERS = [h.strip() for h in os.getenv('CORS_ALLOW_HEADERS', 'Content-Type,Authorization').split(',') if h.strip()]
+    CORS_METHODS = [m.strip() for m in os.getenv('CORS_METHODS', 'GET,POST,PUT,PATCH,DELETE,OPTIONS').split(',') if m.strip()]
+    CORS_RESOURCES = {r"/api/*": {"origins": CORS_ORIGINS}}

@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from app.extensions import db, migrate, ma, jwt, scheduler, redis_client as _redis_client
 from app.utils.cleanup import cleanup_confirmed_applicants
 from datetime import datetime, timedelta
+from flask_cors import CORS
 
 def create_app():
     from .routes.admin_routes import admin_bp              
@@ -22,6 +23,14 @@ def create_app():
     migrate.init_app(app, db)
     ma.init_app(app)
     jwt.init_app(app)
+
+    CORS(
+        app,
+        resources=app.config.get('CORS_RESOURCES', {r"/api/*": {"origins": "*"}}),
+        supports_credentials=app.config.get('CORS_SUPPORTS_CREDENTIALS', True),
+        allow_headers=app.config.get('CORS_ALLOW_HEADERS', ['Content-Type', 'Authorization']),
+        methods=app.config.get('CORS_METHODS', ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']),
+    )
 
     # Initialize Redis client for token storage (if redis is available)
     try:
