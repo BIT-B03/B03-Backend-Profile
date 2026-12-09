@@ -1,0 +1,29 @@
+target-version = "py312"
+line-length = 120
+exclude = [
+    ".git",
+    "env",
+    "migrations",
+    "instance",
+    "static",
+    "app/static",
+    "__pycache__",
+]
+
+[lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes (unused/undefined imports & variables)
+    "B",   # flake8-bugbear (common bug traps)
+    "S",   # flake8-bandit (static security checks)
+    "I",   # isort (consistent import ordering)
+]
+ignore = [
+    "E501",  # allow long Indonesian messages and HTML templates
+    "B008",  # allow function calls in default args if needed
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S107"]
+"config.py" = ["S105"]

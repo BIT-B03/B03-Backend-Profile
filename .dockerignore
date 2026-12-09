@@ -1,0 +1,37 @@
+# Version control & IDE
+.git/
+.gitignore
+.vscode/
+/__init__.py
+
+# Python virtual environments & caches
+env/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Secrets & local runtime databases
+.env
+.env.*
+instance/
+*.db
+*.sqlite
+*.sqlite3
+
+# Runtime uploaded media & private CVs (mount via Docker volumes in production)
+static/uploads/*
+app/static/uploads/*
+
+# Documentation & agent metadata
+.agents/
+.docs/
+AGENTS.md
+*.md
+!migrations/README
