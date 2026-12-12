@@ -1,10 +1,11 @@
 import hashlib
 from typing import Tuple
+
 from flask import Request
 
 
 def _sha256(s: str) -> str:
-    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+    return hashlib.sha256(s.encode('utf-8')).hexdigest()
 
 
 def email_key_id(email: str) -> str:
@@ -12,20 +13,17 @@ def email_key_id(email: str) -> str:
 
 
 def ip_key_id(ip: str) -> str:
-    return _sha256((ip or "").strip())
+    return _sha256((ip or '').strip())
 
 
 def get_client_ip(req: Request) -> str:
-    xff = req.headers.get("X-Forwarded-For")
-    if xff:
-        # Take first hop
-        return xff.split(",")[0].strip()
-    return req.remote_addr or "unknown"
+    """Return client IP from remote_addr (relies on ProxyFix when behind trusted proxies)."""
+    return req.remote_addr or 'unknown'
 
 
 def acquire_cooldown(redis, key: str, seconds: int) -> Tuple[bool, int]:
     try:
-        ok = bool(redis.set(name=key, value="1", nx=True, ex=int(seconds)))
+        ok = bool(redis.set(name=key, value='1', nx=True, ex=int(seconds)))
         if ok:
             return True, int(seconds)
         ttl = redis.ttl(key)
