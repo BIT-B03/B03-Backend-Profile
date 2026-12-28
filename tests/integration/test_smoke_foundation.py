@@ -1,6 +1,7 @@
 import io
 
 import pytest
+from PIL import Image
 from sqlalchemy.exc import IntegrityError
 from werkzeug.datastructures import FileStorage
 
@@ -94,11 +95,14 @@ def test_mock_email_captures_outbound_without_smtp(app, mock_email_service):
 
 
 def test_isolated_storage_writes_only_to_tmp_path(isolated_storage):
-    fake_file = FileStorage(stream=io.BytesIO(b"fake-image-bytes"), filename="avatar.png")
+    img_buf = io.BytesIO()
+    Image.new("RGB", (4, 4), color=(10, 20, 30)).save(img_buf, format="PNG")
+    png_bytes = img_buf.getvalue()
+    fake_file = FileStorage(stream=io.BytesIO(png_bytes), filename="avatar.png")
     abs_path, url_path, filename = _save_upload("avatars", "42", fake_file)
 
     expected_file = isolated_storage["avatars"] / filename
     assert abs_path == str(expected_file)
     assert expected_file.exists()
-    assert expected_file.read_bytes() == b"fake-image-bytes"
+    assert expected_file.read_bytes() == png_bytes
     assert url_path == f"/static/uploads/avatars/{filename}"

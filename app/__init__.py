@@ -2,13 +2,14 @@ import os
 from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify
+from flask import Flask
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.extensions import db, jwt, ma, migrate, scheduler
 from app.utils.auth import is_token_revoked
 from app.utils.cleanup import cleanup_confirmed_applicants
+from app.utils.error_handler import register_error_handlers, register_jwt_error_handlers
 
 
 def _validate_production_secret_key(app: Flask) -> None:
@@ -65,12 +66,8 @@ def create_app(config_object='config.Config', config_override=None):
     def _check_if_token_revoked(_jwt_header, jwt_payload):
         return is_token_revoked(jwt_payload.get('jti'))
 
-    @jwt.revoked_token_loader
-    def _revoked_token_response(_jwt_header, _jwt_payload):
-        return jsonify({
-            'success': False,
-            'message': 'Token tidak valid atau telah kedaluwarsa. Silakan login kembali.',
-        }), 401
+    register_jwt_error_handlers(jwt)
+    register_error_handlers(app)
 
     CORS(
         app,
