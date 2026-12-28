@@ -15,6 +15,7 @@ from app.utils.id_hash import encode_id
 from datetime import datetime, timedelta
 from flask_jwt_extended import get_jwt
 from app.utils.email_service import get_email_service
+from app.utils.error_handler import get_request_id
 from marshmallow import ValidationError, EXCLUDE
 from werkzeug.utils import secure_filename
 from app.utils.file_ops import _save_upload, _resolve_static_abs, delete_files
@@ -70,7 +71,7 @@ def confirm_pelamar_controller(id_pelamar):
             svc = get_email_service()
             svc.send_application_accepted(user.email, user.name)
         except Exception:
-            pass
+            current_app.logger.exception('Failed to send acceptance email request_id=%s', get_request_id())
         return jsonify({'message': 'Pendaftar berhasil diterima.', 'user_id': str(user.id), 'hashed_id': encode_id(user.id)}), 200
     except IntegrityError as ie:
         db.session.rollback()
@@ -88,7 +89,7 @@ def reject_pelamar_controller(id_pelamar):
             svc = get_email_service()
             svc.send_application_rejected(pelamar.email, pelamar.name)
         except Exception:
-            pass
+            current_app.logger.exception('Failed to send rejection email request_id=%s', get_request_id())
         return jsonify({'message': 'Status pendaftar berhasil diubah menjadi rejected.'}), 200
     except Exception as e:
         db.session.rollback()

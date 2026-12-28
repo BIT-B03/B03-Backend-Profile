@@ -3,10 +3,11 @@ import time
 from datetime import timedelta
 from functools import wraps
 
-from flask import current_app, jsonify
+from flask import current_app
 from flask_jwt_extended import get_jwt, verify_jwt_in_request
 
 from app import extensions as ext
+from app.utils.error_handler import error_response, get_request_id, log_structured_error
 
 
 def _normalize_value(value) -> str | None:
@@ -53,7 +54,10 @@ def revoke_jwt_token(jti: str | None, exp_timestamp: int | float | None = None) 
     if not jti:
         return False
     if ext.redis_client is None:
-        current_app.logger.warning('Redis client is not configured. JWT revocation skipped (fail-open).')
+        current_app.logger.warning(
+            'Redis client is not configured. JWT revocation skipped (fail-open). request_id=%s',
+            get_request_id(),
+        )
         return False
 
     if exp_timestamp is not None:
@@ -66,7 +70,10 @@ def revoke_jwt_token(jti: str | None, exp_timestamp: int | float | None = None) 
         ext.redis_client.setex(jwt_blocklist_key(str(jti)), ttl, '1')
         return True
     except Exception:
-        current_app.logger.exception('Failed to revoke JWT token in Redis (fail-open).')
+        current_app.logger.exception(
+            'Failed to revoke JWT token in Redis (fail-open). request_id=%s',
+            get_request_id(),
+        )
         return False
 
 
@@ -75,12 +82,18 @@ def is_token_revoked(jti: str | None) -> bool:
     if not jti:
         return False
     if ext.redis_client is None:
-        current_app.logger.warning('Redis client is not configured. Token blocklist check bypassed (fail-open).')
+        current_app.logger.warning(
+            'Redis client is not configured. Token blocklist check bypassed (fail-open). request_id=%s',
+            get_request_id(),
+        )
         return False
     try:
         return bool(ext.redis_client.get(jwt_blocklist_key(str(jti))))
     except Exception:
-        current_app.logger.exception('Failed to query JWT blocklist in Redis (fail-open).')
+        current_app.logger.exception(
+            'Failed to query JWT blocklist in Redis (fail-open). request_id=%s',
+            get_request_id(),
+        )
         return False
 
 
@@ -88,11 +101,15 @@ def _verify_jwt_or_401(*, fresh=False, optional=False, refresh=False, locations=
     try:
         verify_jwt_in_request(fresh=fresh, optional=optional, refresh=refresh, locations=locations)
         return None
-    except Exception:
-        return jsonify({
-            'success': False,
-            'message': message or 'Token tidak valid atau telah kedaluwarsa. Silakan login kembali.',
-        }), 401
+    except Exception as err:
+        safe_msg = message or 'Token tidak valid atau telah kedaluwarsa. Silakan login kembali.'
+        log_structured_error(
+            safe_msg,
+            status_code=401,
+            error_type=type(err).__name__,
+            internal_detail=str(err),
+        )
+        return error_response(safe_msg, 401, compat_error_key=False)
 
 
 def jwt_required_custom(fn=None, *, fresh=False, optional=False, refresh=False, locations=None):
@@ -130,12 +147,21 @@ def role_required(*roles):
             user_role = _normalize_value(claims.get('role'))
 
             if not user_role:
-                return jsonify({'success': False, 'message': 'Klaim "role" tidak ditemukan di dalam token.'}), 403
+                msg = 'Klaim "role" tidak ditemukan di dalam token.'
+                log_structured_error(msg, status_code=403, error_type='ForbiddenError', internal_detail='missing role claim')
+                return error_response(msg, 403, compat_error_key=False)
 
             if user_role in allowed_roles:
                 return f(*args, **kwargs)
 
-            return jsonify({'success': False, 'message': f'Akses ditolak. Role yang dibutuhkan: {roles}.'}), 403
+            msg = f'Akses ditolak. Role yang dibutuhkan: {roles}.'
+            log_structured_error(
+                msg,
+                status_code=403,
+                error_type='ForbiddenError',
+                internal_detail=f'role={user_role!r} not in {sorted(allowed_roles)}',
+            )
+            return error_response(msg, 403, compat_error_key=False)
 
         return decorated_function
 
@@ -156,12 +182,21 @@ def position_required(*positions):
             user_position = _normalize_value(claims.get('position'))
 
             if not user_position:
-                return jsonify({'success': False, 'message': 'Klaim "position" tidak ditemukan di dalam token.'}), 403
+                msg = 'Klaim "position" tidak ditemukan di dalam token.'
+                log_structured_error(msg, status_code=403, error_type='ForbiddenError', internal_detail='missing position claim')
+                return error_response(msg, 403, compat_error_key=False)
 
             if user_position in allowed_positions:
                 return f(*args, **kwargs)
 
-            return jsonify({'success': False, 'message': f'Akses ditolak. Posisi yang dibutuhkan: {positions}.'}), 403
+            msg = f'Akses ditolak. Posisi yang dibutuhkan: {positions}.'
+            log_structured_error(
+                msg,
+                status_code=403,
+                error_type='ForbiddenError',
+                internal_detail=f'position={user_position!r} not in {sorted(allowed_positions)}',
+            )
+            return error_response(msg, 403, compat_error_key=False)
 
         return decorated_function
 
@@ -191,13 +226,17 @@ def role_and_position_required(roles=None, positions=None):
             if allowed_by_role and allowed_by_position:
                 return f(*args, **kwargs)
 
-            return jsonify({
-                'success': False,
-                'message': (
-                    f'Akses ditolak. Butuh role salah satu dari {display_roles} '
-                    f'DAN position salah satu dari {display_positions}.'
-                ),
-            }), 403
+            msg = (
+                f'Akses ditolak. Butuh role salah satu dari {display_roles} '
+                f'DAN position salah satu dari {display_positions}.'
+            )
+            log_structured_error(
+                msg,
+                status_code=403,
+                error_type='ForbiddenError',
+                internal_detail=f'role={user_role!r} position={user_position!r}',
+            )
+            return error_response(msg, 403, compat_error_key=False)
 
         return decorated_function
 
@@ -227,13 +266,17 @@ def role_or_position_required(roles=None, positions=None):
             if allowed_by_role or allowed_by_position:
                 return f(*args, **kwargs)
 
-            return jsonify({
-                'success': False,
-                'message': (
-                    f'Akses ditolak. Butuh role salah satu dari {display_roles} '
-                    f'ATAU position salah satu dari {display_positions}.'
-                ),
-            }), 403
+            msg = (
+                f'Akses ditolak. Butuh role salah satu dari {display_roles} '
+                f'ATAU position salah satu dari {display_positions}.'
+            )
+            log_structured_error(
+                msg,
+                status_code=403,
+                error_type='ForbiddenError',
+                internal_detail=f'role={user_role!r} position={user_position!r}',
+            )
+            return error_response(msg, 403, compat_error_key=False)
 
         return decorated_function
 

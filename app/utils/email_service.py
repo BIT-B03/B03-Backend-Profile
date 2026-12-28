@@ -4,7 +4,9 @@ import socket
 from email.message import EmailMessage
 from urllib.parse import urlparse
 
-from flask import current_app
+from flask import current_app, has_app_context
+
+from app.utils.error_handler import get_request_id
 
 
 def _brand_name() -> str:
@@ -255,16 +257,22 @@ class SMTPEmailService(EmailService):
                 server.send_message(msg)
             current_app.logger.info("SMTP email sent: subject='%s' to=%s", subject, to_list)
         except (socket.timeout, smtplib.SMTPServerDisconnected):
-            current_app.logger.error('SMTP send failed: connection timed out or disconnected')
+            current_app.logger.error(
+                'SMTP send failed: connection timed out or disconnected request_id=%s',
+                get_request_id(),
+                exc_info=True,
+            )
         except Exception:
-            current_app.logger.error('SMTP send failed')
+            current_app.logger.exception(
+                'SMTP send failed request_id=%s',
+                get_request_id(),
+            )
 
 
 def get_email_service() -> EmailService:
-    try:
-        cfg = current_app.config
-        if cfg.get('EMAIL_SENDER', 'console') == 'smtp' or cfg.get('SMTP_HOST'):
-            return SMTPEmailService()
+    if not has_app_context():
         return ConsoleEmailService()
-    except Exception:
-        return ConsoleEmailService()
+    cfg = current_app.config
+    if cfg.get('EMAIL_SENDER', 'console') == 'smtp' or cfg.get('SMTP_HOST'):
+        return SMTPEmailService()
+    return ConsoleEmailService()

@@ -4,7 +4,7 @@ import os
 import secrets
 import uuid
 
-from flask import Response, abort, current_app, jsonify, request
+from flask import Response, current_app, jsonify, request
 from flask_jwt_extended import create_access_token, get_jwt
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
@@ -20,7 +20,6 @@ from app.schemas.auth_schema import (
     LogoutResponseSchema,
     RegisterResponseSchema,
     ResetPasswordResponseSchema,
-    VerifyTokenResponseSchema,
 )
 from app.utils.auth import revoke_jwt_token, token_key, validate_password_strength
 from app.utils.email_service import (
@@ -29,7 +28,17 @@ from app.utils.email_service import (
     compose_reset_password_email,
     get_email_service,
 )
-from app.utils.file_ops import delete_files
+from app.utils.error_handler import (
+    BadRequestError,
+    InternalServerError,
+    NotFoundError,
+    RateLimitError,
+    ServiceUnavailableError,
+    UnauthorizedError,
+    ValidationError,
+    cleanup_files_on_error,
+    get_request_id,
+)
 from app.utils.id_hash import encode_id
 from app.utils.rate_limit import (
     acquire_cooldown,
@@ -46,18 +55,20 @@ def _enforce_ip_rate_limit(
     window_key: str,
     default_limit: int,
     default_window: int,
-):
+) -> None:
     if ext.redis_client is None:
-        return None
+        return
     limit = int(current_app.config.get(limit_key, default_limit))
     window = int(current_app.config.get(window_key, default_window))
     client_ip = get_client_ip(request)
     key = f'rl:{scope}:ip:{ip_key_id(client_ip)}'
     ok, ttl = allow_window(ext.redis_client, key, limit, window)
     if not ok:
-        msg = f'Terlalu banyak permintaan dari IP Anda. Coba lagi dalam {ttl} detik.'
-        return jsonify({'error': msg, 'message': msg}), 429
-    return None
+        raise RateLimitError(
+            f'Terlalu banyak permintaan dari IP Anda. Coba lagi dalam {ttl} detik.',
+            internal_detail=f'rate limit exceeded scope={scope}',
+            compat_error_key=True,
+        )
 
 
 def _is_valid_pdf_upload(file_storage) -> bool:
@@ -71,7 +82,12 @@ def _is_valid_pdf_upload(file_storage) -> bool:
         pos = stream.tell()
         header = stream.read(5)
         stream.seek(pos)
-    except Exception:
+    except OSError:
+        current_app.logger.warning(
+            'Failed reading uploaded PDF stream header request_id=%s',
+            get_request_id(),
+            exc_info=True,
+        )
         return False
     return header == b'%PDF-'
 
@@ -80,15 +96,13 @@ def _is_valid_pdf_upload(file_storage) -> bool:
 
 
 def register_controller():
-    rate_limited = _enforce_ip_rate_limit(
+    _enforce_ip_rate_limit(
         'register',
         'AUTH_REGISTER_PER_IP_LIMIT',
         'AUTH_REGISTER_PER_IP_WINDOW',
         5,
         900,
     )
-    if rate_limited is not None:
-        return rate_limited
 
     name = request.form.get('name')
     username = request.form.get('username')
@@ -100,24 +114,24 @@ def register_controller():
     cv_file = request.files.get('cv_file')
 
     if not all([name, username, password, confirm_password, cv_file]):
-        return jsonify({'error': 'Semua field dan file CV wajib diisi.'}), 400
+        raise BadRequestError('Semua field dan file CV wajib diisi.', compat_error_key=True)
     if 'generation' in request.form:
-        return jsonify({'error': 'Field generation tidak diizinkan. Generation diatur oleh admin.'}), 400
+        raise BadRequestError('Field generation tidak diizinkan. Generation diatur oleh admin.', compat_error_key=True)
     if not generation:
-        return jsonify({'error': 'Generation belum diset oleh admin. Silakan hubungi admin.'}), 400
+        raise BadRequestError('Generation belum diset oleh admin. Silakan hubungi admin.', compat_error_key=True)
     if Pelamar.query.filter_by(username=username).first() or User.query.filter_by(username=username).first():
-        return jsonify({'error': 'Username sudah digunakan.'}), 400
+        raise ValidationError('Username sudah digunakan.', compat_error_key=True)
     if Pelamar.query.filter_by(email=email).first() or User.query.filter_by(email=email).first():
-        return jsonify({'error': 'Email sudah digunakan.'}), 400
+        raise ValidationError('Email sudah digunakan.', compat_error_key=True)
     if password != confirm_password:
-        return jsonify({'error': 'Password tidak cocok.'}), 400
+        raise ValidationError('Password tidak cocok.', compat_error_key=True)
 
     pw_ok, pw_error = validate_password_strength(password)
     if not pw_ok:
-        return jsonify({'error': pw_error}), 400
+        raise ValidationError(pw_error, compat_error_key=True)
 
     if not _is_valid_pdf_upload(cv_file):
-        return jsonify({'error': 'CV harus berupa file PDF yang valid.'}), 400
+        raise ValidationError('CV harus berupa file PDF yang valid.', compat_error_key=True)
 
     safe_user = secure_filename(username) or 'applicant'
     filename = secure_filename(f'{safe_user}_{uuid.uuid4().hex}_cv.pdf')
@@ -125,56 +139,49 @@ def register_controller():
     os.makedirs(cv_folder, exist_ok=True)
     cv_path = os.path.realpath(os.path.join(cv_folder, filename))
     if os.path.commonpath([cv_path, cv_folder]) != cv_folder:
-        return jsonify({'error': 'Nama file CV tidak valid.'}), 400
+        raise ValidationError('Nama file CV tidak valid.', compat_error_key=True)
 
     cv_file.save(cv_path)
 
-    hashed_password = generate_password_hash(password)
-    applicant = Pelamar(
-        name=name,
-        username=username,
-        password=hashed_password,
-        generation=generation,
-        bio=bio,
-        email=email,
-        cv_file=filename,
-        status='pending',
-    )
-    db.session.add(applicant)
-    try:
+    with cleanup_files_on_error([cv_path]):
+        hashed_password = generate_password_hash(password)
+        applicant = Pelamar(
+            name=name,
+            username=username,
+            password=hashed_password,
+            generation=generation,
+            bio=bio,
+            email=email,
+            cv_file=filename,
+            status='pending',
+        )
+        db.session.add(applicant)
         db.session.commit()
-        payload = {
-            'message': 'Pendaftaran berhasil! Menunggu konfirmasi admin.',
-            'user_id': applicant.id,  # deprecated: prefer hashed_id
-            'hashed_id': encode_id(applicant.id),
-        }
-        data = RegisterResponseSchema().dump(payload)
-        return jsonify(data), 201
-    except Exception:
-        db.session.rollback()
-        delete_files([cv_path])
-        current_app.logger.exception('Registration commit failed')
-        return jsonify({'error': 'Terjadi kesalahan saat memproses pendaftaran.'}), 500
+
+    payload = {
+        'message': 'Pendaftaran berhasil! Menunggu konfirmasi admin.',
+        'user_id': applicant.id,  # deprecated: prefer hashed_id
+        'hashed_id': encode_id(applicant.id),
+    }
+    return jsonify(RegisterResponseSchema().dump(payload)), 201
 
 
 def login_controller():
-    rate_limited = _enforce_ip_rate_limit(
+    _enforce_ip_rate_limit(
         'login',
         'AUTH_LOGIN_PER_IP_LIMIT',
         'AUTH_LOGIN_PER_IP_WINDOW',
         10,
         900,
     )
-    if rate_limited is not None:
-        return rate_limited
 
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or not data:
-        return jsonify({'error': 'No input data provided'}), 400
+        raise BadRequestError('No input data provided', compat_error_key=True)
     username = data.get('username')
     password = data.get('password')
     if not isinstance(username, str) or not isinstance(password, str) or not username or not password:
-        return jsonify({'error': 'Username dan password wajib diisi.'}), 400
+        raise BadRequestError('Username dan password wajib diisi.', compat_error_key=True)
 
     super_username = current_app.config.get('SUPERADMIN_USERNAME')
     super_password = current_app.config.get('SUPERADMIN_PASSWORD')
@@ -217,15 +224,18 @@ def login_controller():
             'email': user.email,
         }
         return jsonify(LoginResponseSchema().dump(payload))
-    return jsonify({'error': 'Username atau password salah.'}), 401
+    raise UnauthorizedError(
+        'Username atau password salah.',
+        internal_detail='invalid login credentials',
+        compat_error_key=True,
+    )
 
 
 def logout_controller():
     claims = get_jwt()
     revoke_jwt_token(claims.get('jti'), claims.get('exp'))
     payload = {'message': 'Anda berhasil logout.'}
-    data = LogoutResponseSchema().dump(payload)
-    return jsonify(data)
+    return jsonify(LogoutResponseSchema().dump(payload))
 
 
 # Password Reset Flow
@@ -254,13 +264,14 @@ def forgot_password_controller():
     )
 
     if not isinstance(email, str) or '@' not in email:
-        payload = {'message': generic_message}
-        return jsonify(ForgotPasswordResponseSchema().dump(payload)), 200
+        return jsonify(ForgotPasswordResponseSchema().dump({'message': generic_message})), 200
 
     if ext.redis_client is None:
-        current_app.logger.warning('Redis client is not configured. Reset password flow cannot store tokens.')
-        payload = {'message': generic_message}
-        return jsonify(ForgotPasswordResponseSchema().dump(payload)), 200
+        current_app.logger.warning(
+            'Redis client is not configured. Reset password flow cannot store tokens. request_id=%s',
+            get_request_id(),
+        )
+        return jsonify(ForgotPasswordResponseSchema().dump({'message': generic_message})), 200
 
     # Rate limit and resend cooldown checks (before user lookup to keep anti-enumeration)
     rl_cfg = {
@@ -283,23 +294,31 @@ def forgot_password_controller():
 
     ok, ttl = acquire_cooldown(ext.redis_client, k_email_cool, rl_cfg['cooldown_seconds'])
     if not ok:
-        msg = f'Terlalu sering meminta reset. Coba lagi dalam {ttl} detik.'
-        return jsonify(ForgotPasswordResponseSchema().dump({'message': msg})), 429
+        raise RateLimitError(
+            f'Terlalu sering meminta reset. Coba lagi dalam {ttl} detik.',
+            compat_error_key=False,
+        )
 
     ok, ttl = allow_window(ext.redis_client, k_ip, rl_cfg['per_ip_limit'], rl_cfg['per_ip_window'])
     if not ok:
-        msg = f'Terlalu banyak permintaan dari IP Anda. Coba lagi dalam {ttl} detik.'
-        return jsonify(ForgotPasswordResponseSchema().dump({'message': msg})), 429
+        raise RateLimitError(
+            f'Terlalu banyak permintaan dari IP Anda. Coba lagi dalam {ttl} detik.',
+            compat_error_key=False,
+        )
 
     ok, ttl = allow_window(ext.redis_client, k_email, rl_cfg['per_email_limit'], rl_cfg['per_email_window'])
     if not ok:
-        msg = f'Terlalu banyak permintaan reset untuk email ini. Coba lagi dalam {ttl} detik.'
-        return jsonify(ForgotPasswordResponseSchema().dump({'message': msg})), 429
+        raise RateLimitError(
+            f'Terlalu banyak permintaan reset untuk email ini. Coba lagi dalam {ttl} detik.',
+            compat_error_key=False,
+        )
 
     ok, _ttl = allow_window(ext.redis_client, k_email_day, rl_cfg['per_email_daily_limit'], 86400)
     if not ok:
-        msg = 'Batas harian permintaan reset untuk email ini telah tercapai. Coba lagi besok.'
-        return jsonify(ForgotPasswordResponseSchema().dump({'message': msg})), 429
+        raise RateLimitError(
+            'Batas harian permintaan reset untuk email ini telah tercapai. Coba lagi besok.',
+            compat_error_key=False,
+        )
 
     user = User.query.filter_by(email=email).first()
     if user:
@@ -311,105 +330,112 @@ def forgot_password_controller():
             reset_link = _build_reset_link(token)
             get_email_service().send_reset_password(email, reset_link)
         except Exception:
-            current_app.logger.exception('Failed to process password reset token or email')
+            current_app.logger.exception(
+                'Failed to process password reset token or email request_id=%s',
+                get_request_id(),
+            )
 
-    payload = {'message': generic_message}
-    return jsonify(ForgotPasswordResponseSchema().dump(payload)), 200
+    return jsonify(ForgotPasswordResponseSchema().dump({'message': generic_message})), 200
 
 
 def verify_reset_token_controller():
-    rate_limited = _enforce_ip_rate_limit(
+    _enforce_ip_rate_limit(
         'verify_reset_token',
         'AUTH_VERIFY_TOKEN_PER_IP_LIMIT',
         'AUTH_VERIFY_TOKEN_PER_IP_WINDOW',
         20,
         900,
     )
-    if rate_limited is not None:
-        return rate_limited
 
     token = request.args.get('token')
     if not token:
-        return jsonify(VerifyTokenResponseSchema().dump({'valid': False, 'message': 'Token wajib disertakan.'})), 400
+        raise BadRequestError(
+            'Token wajib disertakan.',
+            extra={'valid': False},
+            compat_error_key=False,
+        )
 
     if ext.redis_client is None:
-        current_app.logger.warning('Redis client is not configured. Cannot verify tokens.')
-        return jsonify(
-            VerifyTokenResponseSchema().dump({'valid': False, 'message': 'Token tidak valid atau telah kedaluwarsa.'})
-        ), 400
+        current_app.logger.warning(
+            'Redis client is not configured. Cannot verify tokens. request_id=%s',
+            get_request_id(),
+        )
+        raise BadRequestError(
+            'Token tidak valid atau telah kedaluwarsa.',
+            extra={'valid': False},
+            compat_error_key=False,
+        )
 
     try:
-        key = token_key(token)
-        email = ext.redis_client.get(key)
-        if not email:
-            return jsonify(
-                VerifyTokenResponseSchema().dump(
-                    {'valid': False, 'message': 'Token tidak valid atau telah kedaluwarsa.'}
-                )
-            ), 400
-        return jsonify(VerifyTokenResponseSchema().dump({'valid': True, 'message': 'Token valid.'})), 200
-    except Exception:
-        current_app.logger.exception('Redis error verifying token')
-        return jsonify(
-            VerifyTokenResponseSchema().dump({'valid': False, 'message': 'Terjadi kesalahan saat verifikasi token.'})
-        ), 500
+        email = ext.redis_client.get(token_key(token))
+    except Exception as err:
+        raise InternalServerError(
+            'Terjadi kesalahan saat verifikasi token.',
+            internal_detail='redis error during token verification',
+            extra={'valid': False},
+            compat_error_key=False,
+        ) from err
+
+    if not email:
+        raise BadRequestError(
+            'Token tidak valid atau telah kedaluwarsa.',
+            extra={'valid': False},
+            compat_error_key=False,
+        )
+
+    return jsonify({'valid': True, 'message': 'Token valid.'}), 200
 
 
 def reset_password_controller():
-    rate_limited = _enforce_ip_rate_limit(
+    _enforce_ip_rate_limit(
         'reset_password',
         'AUTH_RESET_PASSWORD_PER_IP_LIMIT',
         'AUTH_RESET_PASSWORD_PER_IP_WINDOW',
         10,
         900,
     )
-    if rate_limited is not None:
-        return rate_limited
 
     data = request.get_json(silent=True) or {}
     token = data.get('token') if isinstance(data, dict) else None
     new_password = data.get('new_password') if isinstance(data, dict) else None
 
     if not isinstance(token, str) or not isinstance(new_password, str) or not token or not new_password:
-        return jsonify({'error': 'Token dan password baru wajib diisi.'}), 400
+        raise BadRequestError('Token dan password baru wajib diisi.', compat_error_key=True)
 
     pw_ok, pw_error = validate_password_strength(new_password)
     if not pw_ok:
-        return jsonify({'error': pw_error}), 400
+        raise ValidationError(pw_error, compat_error_key=True)
 
     if ext.redis_client is None:
-        current_app.logger.warning('Redis client is not configured. Cannot perform reset.')
-        return jsonify({'error': 'Reset password tidak tersedia saat ini.'}), 503
+        current_app.logger.warning(
+            'Redis client is not configured. Cannot perform reset. request_id=%s',
+            get_request_id(),
+        )
+        raise ServiceUnavailableError('Reset password tidak tersedia saat ini.', compat_error_key=True)
 
-    try:
-        key = token_key(token)
-        email_bytes = ext.redis_client.get(key)
-        if not email_bytes:
-            return jsonify({'error': 'Token tidak valid atau telah kedaluwarsa.'}), 400
-        email = email_bytes.decode('utf-8') if isinstance(email_bytes, (bytes, bytearray)) else str(email_bytes)
+    key = token_key(token)
+    email_bytes = ext.redis_client.get(key)
+    if not email_bytes:
+        raise BadRequestError('Token tidak valid atau telah kedaluwarsa.', compat_error_key=True)
+    email = email_bytes.decode('utf-8') if isinstance(email_bytes, (bytes, bytearray)) else str(email_bytes)
 
-        user = User.query.filter_by(email=email).first()
-        if not user:
-            ext.redis_client.delete(key)
-            return jsonify({'error': 'Token tidak valid.'}), 400
-
-        user.password = generate_password_hash(new_password)
-        db.session.add(user)
-        db.session.commit()
-
+    user = User.query.filter_by(email=email).first()
+    if not user:
         ext.redis_client.delete(key)
+        raise BadRequestError('Token tidak valid.', compat_error_key=True)
 
-        payload = {'message': 'Password berhasil direset.'}
-        return jsonify(ResetPasswordResponseSchema().dump(payload)), 200
-    except Exception:
-        db.session.rollback()
-        current_app.logger.exception('Reset password error')
-        return jsonify({'error': 'Terjadi kesalahan saat reset password.'}), 500
+    user.password = generate_password_hash(new_password)
+    db.session.add(user)
+    db.session.commit()
+
+    ext.redis_client.delete(key)
+
+    return jsonify(ResetPasswordResponseSchema().dump({'message': 'Password berhasil direset.'})), 200
 
 
 def preview_email_controller():
     if not (current_app.debug or current_app.config.get('ENABLE_EMAIL_DEBUG_ROUTES')):
-        abort(404)
+        raise NotFoundError('Resource yang diminta tidak ditemukan.')
 
     kind = (request.args.get('type') or 'reset').strip().lower()
     fmt = (request.args.get('format') or 'html').strip().lower()
@@ -426,7 +452,11 @@ def preview_email_controller():
     elif kind == 'rejected':
         subject, text, html_body = compose_application_rejected_email(name, reason)
     else:
-        return jsonify({'error': 'Invalid type', 'allowed': ['reset', 'accepted', 'rejected']}), 400
+        raise BadRequestError(
+            'Invalid type',
+            extra={'allowed': ['reset', 'accepted', 'rejected']},
+            compat_error_key=True,
+        )
 
     if fmt == 'text':
         return Response(text, mimetype='text/plain')
@@ -440,3 +470,4 @@ def preview_email_controller():
         + html_body
     )
     return Response(preview, mimetype='text/html')
+

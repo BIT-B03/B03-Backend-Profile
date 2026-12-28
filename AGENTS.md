@@ -29,7 +29,7 @@ Arus dependensi **harus satu arah**: `routes` → `controllers` → (`models`, `
 | `app/controllers/` | **Business Logic & Orchestration Layer**: parsing request, validasi schema, cek kepemilikan/otorisasi objek, query & transaksi DB, orkestrasi upload/hapus file, dan return `(jsonify(...), status_code)`. | Wajib `db.session.rollback()` + `delete_files(saved_files)` jika gagal; hapus file lama hanya **setelah** `commit()` sukses. |
 | `app/models/` | **Persistence Layer**: definisi tabel SQLAlchemy (`db.Model`), enum, foreign key, relationship, cascade, dan helper model minimal. | Jangan import `request`, controller, atau routes. Setiap model baru **wajib** di-export di `app/models/__init__.py` agar terdeteksi Flask-Migrate/Alembic. |
 | `app/schemas/` | **Validation & Serialization Layer**: Marshmallow `ma.Schema` untuk input (`load`/`validate`) dan output (`dump`), termasuk mapping `id` → `hashed_id`. | Dilarang mengekspos kolom `password` atau raw integer `id` pada schema output publik. |
-| `app/utils/` | **Shared Helpers & Infra**: auth decorators (`auth.py`), ID signing (`id_hash.py`), upload & file ops (`file_ops.py`), query/pagination (`query_utils.py`), rate limit (`rate_limit.py`), email (`email_service.py`), cleanup (`cleanup.py`), dan helper domain. | Harus fokus satu tanggung jawab, reusable, dan **tidak boleh** meng-import dari `routes/` atau `controllers/`. |
+| `app/utils/` | **Shared Helpers & Infra**: error handling & Request ID (`error_handler.py`), auth decorators (`auth.py`), ID signing (`id_hash.py`), upload & file ops (`file_ops.py`), query/pagination (`query_utils.py`), rate limit (`rate_limit.py`), email (`email_service.py`), cleanup (`cleanup.py`), dan helper domain. | Harus fokus satu tanggung jawab, reusable, dan **tidak boleh** meng-import dari `routes/` atau `controllers/`. |
 | `static/uploads/` | Penyimpanan **media publik** di root proyek: `avatars/`, `display/`, `previews/`, `thumbnails/`. | Hanya untuk aset gambar publik. Dilarang menyimpan dokumen sensitif/privat di sini. |
 | `app/static/uploads/` | Penyimpanan **dokumen privat** (`cv/`). Hanya disajikan lewat endpoint admin terotentikasi. | Jangan mencampur media publik ke sini. Selalu validasi path dengan `os.path.realpath` + `os.path.commonpath`. |
 | `migrations/` & `instance/` | Skrip migrasi Alembic dan database SQLite lokal. | Perubahan skema DB wajib lewat Flask-Migrate; dilarang meng-commit file `.db`/`.sqlite3`. |
@@ -59,7 +59,7 @@ Arus dependensi **harus satu arah**: `routes` → `controllers` → (`models`, `
 
 ### 3.2 ID Obfuscation (`hashed_id`)
 - Endpoint API **wajib** menerima dan mengembalikan `hashed_id` menggunakan `encode_id()` / `decode_id()` dari `app/utils/id_hash.py` — **jangan** mengekspos raw integer primary key `id` pada endpoint atau response baru.
-- Dekode `<id_hash>` dilakukan di `app/routes/` dalam blok `try/except` dan mengembalikan HTTP `400` (`{"message": "Invalid or tampered ID"}`) bila tidak valid.
+- Dekode `<id_hash>` dilakukan di `app/routes/` lewat `decode_id_or_abort(<id_hash>)` (`app/utils/error_handler.py`) yang melempar `BadRequestError("Invalid or tampered ID")` (`400`) ke Global Error Handler.
 
 ### 3.3 Request, Validasi, & Format Response
 - Gunakan `parse_request_data(request)` (`app/utils/file_ops.py`) untuk endpoint yang mendukung JSON dan `multipart/form-data`.
@@ -67,7 +67,7 @@ Arus dependensi **harus satu arah**: `routes` → `controllers` → (`models`, `
 - Konsistensi format respons untuk fitur/refactor baru:
   - **List (paginated)**: `{"message": "...", "count": <int>, "data": [...], "meta": {"page": ..., "limit": ..., "total": ...}}`
   - **Single / Action**: `{"message": "...", "data": {...}}` (atau sertakan `"hashed_id"` untuk operasi create).
-  - **Error**: `{"success": False, "message": "...", "detail": ...}` (hindari mencampur key `"error"` dan `"message"` pada endpoint baru).
+  - **Error**: `{"success": False, "message": "...", "request_id": "...", "detail": ...}` lewat `app/utils/error_handler.py` & Global Error Handler (lihat [.agents/rules/error_handling.md](file:///d:/BITB03/WEBPROFIL/B03-Backend-Profile/.agents/rules/error_handling.md); hindari `try-except` berulang di controller dan pertahankan key `"error"` hanya bila disyaratkan kompatibilitas legacy).
 - Jangan menaruh cek `if request.method != '...'` yang redundan di controller jika HTTP method sudah dibatasi di decorator `@bp.route(..., methods=[...])`.
 
 ### 3.4 Database, Query, & Manajemen File
@@ -134,7 +134,7 @@ Arus dependensi **harus satu arah**: `routes` → `controllers` → (`models`, `
 - **Anti IP Spoofing**: Jangan membaca header `X-Forwarded-For` mentah secara langsung di `rate_limit.py` tanpa konfigurasi reverse proxy terpercaya (`werkzeug.middleware.proxy_fix.ProxyFix`).
 
 ### 4.7 Error Handling, Logging, CORS, & Debug Routes
-- **Dilarang** mengembalikan `str(e)`, traceback, `ie.orig` (error SQL), atau detail internal exception ke HTTP response (`401`/`409`/`500`). Catat detail error lewat `current_app.logger.exception(...)` dan kirim pesan generik yang aman ke client.
+- **Sentralisasi Error Handling & Request ID**: Pisahkan secara tegas respons klien (pesan aman, singkat, tanpa `str(e)`/traceback/`ie.orig`) dan server log terstruktur dengan **`request_id` yang sama** (`X-Request-ID`). Biarkan `AppError`, `ValidationError`, dan error tak terduga mengalir ke satu Global Error Handler terpusat (`register_error_handlers(app)` di `app/utils/error_handler.py`), dan **dilarang** menelan error diam-diam (`except ...: pass`). Panduan lengkap di [.agents/rules/error_handling.md](file:///d:/BITB03/WEBPROFIL/B03-Backend-Profile/.agents/rules/error_handling.md).
 - **Dilarang** mengekspor route debug (`/api/auth/debug/*`, `/api/admin/debug/*`) di lingkungan produksi. Registrasi route debug hanya boleh dilakukan secara kondisional saat mode development lokal.
 - **CORS**: Produksi wajib menetapkan `FRONTEND_ORIGINS` secara eksplisit. Jangan menggunakan wildcard `"*"` (terlebih jika `CORS_SUPPORTS_CREDENTIALS=True`).
 - **Security Headers**: Pastikan respons HTTP menyertakan header standar (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, dan `Strict-Transport-Security` di balik HTTPS).
@@ -152,7 +152,7 @@ Arus dependensi **harus satu arah**: `routes` → `controllers` → (`models`, `
 - [ ] Endpoint baru memakai `@jwt_required_custom` + role/position guard dan `hashed_id`.
 - [ ] Input divalidasi Marshmallow Schema (`unknown=EXCLUDE`), tanpa risiko IDOR atau mass-assignment.
 - [ ] File upload tervalidasi ekstensi + isi/magic bytes + batas ukuran, dan hanya menyimpan `basename` di DB.
-- [ ] Tidak ada `str(e)` / traceback / raw SQL error / secret bocor di response atau log.
+- [ ] Tidak ada `str(e)` / traceback / raw SQL error / secret bocor di response, tidak ada silent failure (`except ...: pass`), dan error mengalir melalui `app/utils/error_handler.py`.
 - [ ] Tidak ada route debug aktif untuk produksi dan `requirements/` (`req_base.txt` / `req_production.txt` / `req_dev.txt`) diperbarui bila ada dependency baru.
 
 ---
